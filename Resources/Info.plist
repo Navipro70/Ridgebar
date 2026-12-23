@@ -17,7 +17,7 @@
 	<key>CFBundlePackageType</key>
 	<string>APPL</string>
 	<key>CFBundleShortVersionString</key>
-	<string>1.1.1</string>
+	<string>1.2.0</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>
@@ -30,7 +30,7 @@
 		</dict>
 	</array>
 	<key>CFBundleVersion</key>
-	<string>3</string>
+	<string>4</string>
 	<key>LSMinimumSystemVersion</key>
 	<string>26.0</string>
 	<key>LSUIElement</key>
@@ -46,6 +46,6 @@
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Ridgebar contributors</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Record your microphone only when you choose Microphone before starting a screen recording.</string>
+	<string>Record the microphone you select for audio or video recordings.</string>
 </dict>
 </plist>

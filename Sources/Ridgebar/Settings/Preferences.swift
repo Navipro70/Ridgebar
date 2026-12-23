@@ -47,7 +47,14 @@ struct Preferences: View {
                 Section {
                     link("AI usage", .usage)
                     link("Screenshots & clipboard", .history)
-                    Toggle(L("Move recordings beyond the latest 20 to Trash"), isOn: $trimRecordings)
+                    Toggle(L("Move videos beyond the latest 20 to Trash"), isOn: $trimRecordings)
+                }
+                Section {
+                    Toggle(L("Shade shortcuts"), isOn: Binding(
+                        get: { model.shade.keysEnabled }, set: { model.shade.enableKeys($0) }))
+                    Text(model.shade.conflict ? L("Shortcut already in use.") : L("⌃⌥⌘S toggles shade. ⌃⌥⌘↑ / ↓ adjusts brightness."))
+                        .font(.caption).foregroundStyle(model.shade.conflict ? .orange : soft)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Section {
                     Toggle(L("Hide menu bar icons"), isOn: $icons.enabled)
@@ -72,6 +79,9 @@ struct Preferences: View {
                     }
                 }
                 Section {
+                    Button(model.updater.busy ? L("Checking for updates…") : L("Check for updates…")) {
+                        model.updater.check(recorder: model.recorder, shade: model.shade)
+                    }.disabled(model.updater.busy)
                     Link("Ridgebar · GitHub", destination: URL(string: "https://github.com/Navipro70/Ridgebar")!)
                     Button(L("Quit Ridgebar")) { NSApp.terminate(nil) }
                 }

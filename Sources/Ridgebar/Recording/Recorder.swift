@@ -3,40 +3,89 @@ import AVFoundation
 import SwiftUI
 
 // The stream and finalization use the same serial queue. Only that queue touches sink after init.
-private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
+private final class FrameWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOutputSampleBufferDelegate,
+    @unchecked Sendable
+{
     let queue = DispatchQueue(label: "Ridgebar.encoder")
     private var sink: MovieSink?
     let url: URL
 
-    init(url: URL, configuration: SCStreamConfiguration, audio: RecordingAudio) throws {
-        self.url = url
-        sink = try MovieSink(
-            url: url, width: configuration.width, height: configuration.height, fps: 30, source: audio)
+    private var voice: VoiceSession?
+
+    @concurrent static func make(audioOnly: Bool, source: RecordingAudio, width: Int = 0, height: Int = 0)
+        async throws -> FrameWriter
+    {
+        let folder = audioOnly ? Recorder.audioFolder : Recorder.folder
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let f = DateFormatter()
+        f.locale = Locale(identifier: "en_US_POSIX")
+        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
+        let stamp = f.string(from: Date()) + "-" + UUID().uuidString.prefix(6)
+        let name = audioOnly ? ".Audio Recording \(stamp).m4a" : ".Screen Recording \(stamp).mp4"
+        let url = folder.appending(path: name)
+        do {
+            let sink = try MovieSink(
+                url: url, width: width, height: height, fps: 30, source: source, audioOnly: audioOnly)
+            return FrameWriter(url: url, sink: sink)
+        } catch {
+            try? FileManager.default.removeItem(at: url)
+            throw error
+        }
     }
-    func finish(at end: CMTime) async -> Bool {
+
+    private init(url: URL, sink: MovieSink) {
+        self.url = url
+        self.sink = sink
+    }
+
+    func startVoice(deviceID: String, interrupted: @escaping @Sendable () -> Void) async throws {
+        try await withCheckedThrowingContinuation { (result: CheckedContinuation<Void, Error>) in
+            queue.async { [self] in
+                let session = VoiceSession()
+                voice = session
+                do {
+                    try session.start(deviceID: deviceID, delegate: self, queue: queue, interrupted: interrupted)
+                    result.resume()
+                } catch { result.resume(throwing: error) }
+            }
+        }
+    }
+
+    func captureOutput(
+        _ output: AVCaptureOutput, didOutput sample: CMSampleBuffer, from connection: AVCaptureConnection
+    ) { if sample.isValid && sample.dataReadiness == .ready { sink?.appendAudio(sample, microphone: true) } }
+
+    func discard() async {
+        _ = await finish(at: CMClockGetTime(CMClockGetHostTimeClock()))
+        try? FileManager.default.removeItem(at: url)
+    }
+
+    func finish(at end: CMTime) async -> (saved: Bool, audioError: Bool) {
         await withCheckedContinuation { result in
             queue.async { [self] in
+                voice?.stop()
+                voice = nil
                 guard let sink else {
-                    result.resume(returning: false)
+                    result.resume(returning: (false, false))
                     return
                 }
                 self.sink = nil
-                sink.finish(at: end) { result.resume(returning: $0) }
+                sink.finish(at: end, report: { result.resume(returning: ($0, $1)) })
             }
         }
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
         if type == .audio || type == .microphone {
-            if sb.isValid && sb.dataReadiness == .ready { sink?.appendAudio(sb) }
+            if sb.isValid && sb.dataReadiness == .ready { sink?.appendAudio(sb, microphone: type == .microphone) }
             return
         }
         // only frames with new pixels; idle frames carry no image
         guard type == .screen, sb.isValid,
             let info =
                 (CMSampleBufferGetSampleAttachmentsArray(sb, createIfNecessary: false)
-                as? [[SCStreamFrameInfo: Any]])?.first,
-            let raw = info[.status] as? Int, SCFrameStatus(rawValue: raw) == .complete
+                as? [[SCStreamFrameInfo: Any]])?.first, let raw = info[.status] as? Int,
+            SCFrameStatus(rawValue: raw) == .complete
         else { return }
         sink?.append(sb)
     }
@@ -46,9 +95,15 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
 @MainActor final class Recorder: NSObject, ObservableObject, SCStreamDelegate {
     enum Phase { case idle, picking, ready, starting, recording, stopping }
     @Published private(set) var phase: Phase = .idle { didSet { onChange?() } }
-    @Published var audio: RecordingAudio = .silent
+    @Published var audio: RecordingAudio = .silent {
+        didSet { if phase == .ready && audio.usesMic != oldValue.usesMic { resizeBar() } }
+    }
+    var sources: [RecordingAudio] { RecordingAudio.allCases.filter { target?.mode != .audio || $0 != .silent } }
+    var readyWidth: CGFloat { audio.usesMic ? 842 : 682 }
     @Published private(set) var target: CaptureTarget?
-    static let folder = URL.moviesDirectory.appending(path: "Ridgebar", directoryHint: .isDirectory)
+    nonisolated static let audioFolder = URL.musicDirectory.appending(
+        path: "Ridgebar", directoryHint: .isDirectory)
+    nonisolated static let folder = URL.moviesDirectory.appending(path: "Ridgebar", directoryHint: .isDirectory)
     static let maxSide: CGFloat = 1920
     static let fps: Int32 = 30
     private var bar: CaptureBarPanel?
@@ -66,7 +121,7 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     /// opens the capture bar in `mode`; Area and Window ask for the area or window first
     func prepare(_ mode: CaptureMode, screen: NSScreen) {
         guard phase == .idle else { return }
-        audio = .silent
+        audio = mode == .audio ? .microphone : .silent
         pick(mode, screen: screen, fallback: nil)
     }
 
@@ -88,8 +143,8 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
             if let fallback { self.setReady(fallback) } else { self.cancel() }
         }
         switch mode {
-        case .screen:
-            setReady(.screen(screen))
+        case .audio: setReady(.audio(screen))
+        case .screen: setReady(.screen(screen))
         case .area:
             hideOverlays()
             AreaPicker.pick(on: screen) { [weak self] rect in
@@ -98,21 +153,19 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
         case .window:
             hideOverlays()
             WindowChooser.show(onError: { [weak self] in self?.fail($0) }) { [weak self] item in
-                if let item {
-                    self?.setReady(.window(item.id, item.frame))
-                } else {
-                    back()
-                }
+                if let item { self?.setReady(.window(item.id, item.frame)) } else { back() }
             }
         }
     }
 
     private func setReady(_ t: CaptureTarget) {
+        if t.mode == .audio && audio == .silent { audio = .microphone }
+        if t.mode != .audio && target?.mode == .audio { audio = .silent }
         target = t
         phase = .ready
         showBar(on: screen(of: t))
         switch t {
-        case .screen:
+        case .screen, .audio:
             frameWindow?.orderOut(nil)
             frameWindow = nil
         case .area(_, let r): showFrame(r, dashed: true)
@@ -135,32 +188,42 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     }
     private func screen(of t: CaptureTarget) -> NSScreen {
         switch t {
-        case .screen(let s), .area(let s, _): return s
+        case .audio(let s), .screen(let s), .area(let s, _): return s
         case .window(_, let r):
             return NSScreen.screens.max { $0.frame.intersection(r).area < $1.frame.intersection(r).area }
                 ?? currentScreen()
         }
     }
 
-    func start() {
+    func start(microphone: String = "") {
         guard phase == .ready, let target else { return }
         phase = .starting
         Task {
-            do { try await begin(target) } catch { fail(error) }
+            do {
+                let deviceID = audio.usesMic ? try await Microphone.resolve(microphone) : nil
+                try await begin(target, deviceID: deviceID)
+            } catch { if phase == .starting { fail(error) } }
         }
     }
-    private func begin(_ target: CaptureTarget) async throws {
-        if audio == .microphone {
-            guard await AVCaptureDevice.requestAccess(for: .audio),
-                AVCaptureDevice.default(for: .audio) != nil
-            else {
-                throw NSError(
-                    domain: "Ridgebar", code: 5,
-                    userInfo: [
-                        NSLocalizedDescriptionKey:
-                            L("Check microphone access in System Settings or select another audio source.")
-                    ])
+
+    private func begin(_ target: CaptureTarget, deviceID: String?) async throws {
+        let audioOnly = target.mode == .audio
+        if audioOnly, audio == .microphone, let deviceID {
+            let output = try await FrameWriter.make(audioOnly: true, source: audio)
+            writer = output
+            do {
+                try await output.startVoice(deviceID: deviceID) { [weak self, weak output] in
+                    Task { @MainActor in
+                        guard let self, let output, self.writer === output else { return }
+                        self.stop(interruption: Microphone.unavailable)
+                    }
+                }
+            } catch {
+                if phase == .starting { await output.discard() }
+                throw error
             }
+            didStart()
+            return
         }
         try? await Task.sleep(nanoseconds: 120_000_000)  // let the bar redraw before the first frame
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
@@ -169,7 +232,7 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
         var pixels: CGSize
 
         switch target {
-        case .screen(let screen), .area(let screen, _):
+        case .audio(let screen), .screen(let screen), .area(let screen, _):
             let id = screen.deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID
             guard let display = content.displays.first(where: { $0.displayID == id }) else {
                 throw NSError(
@@ -203,37 +266,34 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
 
         // at most 1920 px on the longer side; small areas keep their size
         let k = min(1, Self.maxSide / max(pixels.width, pixels.height, 1))
-        cfg.width = even(pixels.width * k)
-        cfg.height = even(pixels.height * k)
-        cfg.minimumFrameInterval = CMTime(value: 1, timescale: Self.fps)
+        cfg.width = audioOnly ? 2 : even(pixels.width * k)
+        cfg.height = audioOnly ? 2 : even(pixels.height * k)
+        cfg.minimumFrameInterval = CMTime(value: 1, timescale: audioOnly ? 1 : Self.fps)
         cfg.pixelFormat = kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange
         cfg.colorMatrix = CGDisplayStream.yCbCrMatrix_ITU_R_709_2
         cfg.colorSpaceName = CGColorSpace.sRGB
         cfg.showsCursor = true
-        cfg.queueDepth = 6
-        let audioOutput = audio.configure(cfg)
-
-        try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
-        let f = DateFormatter()
-        f.locale = Locale(identifier: "en_US_POSIX")
-        f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
-
-        let name = ".Screen Recording \(f.string(from: Date()))-\(UUID().uuidString.prefix(6)).mp4"
-        let output = try FrameWriter(url: Self.folder.appending(path: name), configuration: cfg, audio: audio)
+        cfg.queueDepth = audioOnly ? 3 : 6
+        let outputs = audio.configure(cfg, deviceID: deviceID)
+        let output = try await FrameWriter.make(
+            audioOnly: audioOnly, source: audio, width: cfg.width, height: cfg.height)
         let session = SCStream(filter: filter, configuration: cfg, delegate: self)
         do {
-            try session.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
-            if let audioOutput {
+            if !audioOnly { try session.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue) }
+            for audioOutput in outputs {
                 try session.addStreamOutput(output, type: audioOutput, sampleHandlerQueue: output.queue)
             }
             stream = session
             writer = output
             try await session.startCapture()
         } catch {
-            _ = await output.finish(at: CMClockGetTime(CMClockGetHostTimeClock()))
-            try? FileManager.default.removeItem(at: output.url)
+            if phase == .starting { await output.discard() }
             throw error
         }
+        didStart()
+    }
+
+    private func didStart() {
         guard phase == .starting else { return }
         started = Date()
         phase = .recording
@@ -249,24 +309,30 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     }
 
     func stop(interruption: Error? = nil) {
-        guard phase == .recording || (phase == .starting && interruption != nil),
-            let stream, let writer
-        else { return }
+        guard phase == .recording || (phase == .starting && interruption != nil), let writer else { return }
         let end = CMClockGetTime(CMClockGetHostTimeClock())
         phase = .stopping
         hideOverlays()
         Task {
-            if interruption == nil { try? await stream.stopCapture() }
-            guard await writer.finish(at: end) else {
+            if interruption == nil { try? await stream?.stopCapture() }
+            let result = await writer.finish(at: end)
+            guard result.saved else {
                 try? FileManager.default.removeItem(at: writer.url)
                 fail(interruption ?? CocoaError(.fileWriteUnknown))
                 return
             }
             do {
                 let file = try RecordingFiles.complete(writer.url)
-                RecordingFiles.register(file)
+                if file.pathExtension == "mp4" { RecordingFiles.register(file) }
                 onSaved?(file)
                 NSWorkspace.shared.activateFileViewerSelecting([file])
+                if (result.audioError || interruption != nil) && NSApp.isRunning {
+                    let alert = NSAlert()
+                    alert.messageText = L("Recording saved")
+                    alert.informativeText = L(
+                        "Capture was interrupted or some audio is missing. Check the saved file.")
+                    alert.runModal()
+                }
                 reset()
             } catch { fail(error) }
         }
@@ -298,14 +364,14 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     }
 
     private var barSize: NSSize {
-        phase == .recording ? NSSize(width: 236, height: 48) : NSSize(width: 606, height: 48)
+        phase == .recording ? NSSize(width: 236, height: 48) : NSSize(width: readyWidth, height: 48)
     }
 
     private func showBar(on screen: NSScreen) {
         if bar == nil {
             let panel = CaptureBarPanel(
-                contentRect: NSRect(origin: .zero, size: barSize),
-                styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+                contentRect: NSRect(origin: .zero, size: barSize), styleMask: [.borderless, .nonactivatingPanel],
+                backing: .buffered, defer: false)
             panel.level = .statusBar
             panel.isFloatingPanel = true
             panel.backgroundColor = .clear
@@ -347,10 +413,8 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
         w.sharingType = .none
         w.collectionBehavior = [.canJoinAllSpaces, .stationary]
         w.contentView = NSHostingView(
-            rootView:
-                RoundedRectangle(cornerRadius: dashed ? 3 : 10)
-                .strokeBorder(
-                    Color.accentColor, style: StrokeStyle(lineWidth: dashed ? 2 : 3, dash: dashed ? [7, 5] : [])))
+            rootView: RoundedRectangle(cornerRadius: dashed ? 3 : 10).strokeBorder(
+                Color.accentColor, style: StrokeStyle(lineWidth: dashed ? 2 : 3, dash: dashed ? [7, 5] : [])))
         w.orderFrontRegardless()
         frameWindow = w
     }

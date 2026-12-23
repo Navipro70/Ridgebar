@@ -15,10 +15,14 @@ import SwiftUI
             model.destination = page
             try render(DashboardView(model: model), name: name, in: directory)
         }
+        model.destination = .home
+        model.shadeOpen = true
+        model.shade.enable(true)
+        try render(DashboardView(model: model), name: "shade", in: directory)
         for source in RecordingAudio.allCases {
             model.recorder.audio = source
             try render(
-                CaptureBar(recorder: model.recorder).ready
+                CaptureBar(recorder: model.recorder, previewMode: source.usesMic ? .audio : .screen).ready
                     .background(Capsule().fill(Color(white: 0.11))).environment(\.colorScheme, .dark),
                 name: "audio-" + source.rawValue, in: directory)
         }

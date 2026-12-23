@@ -22,6 +22,18 @@ actor HistoryFiles {
 
     private var screenshots: Snapshot?
     private var recordings: Snapshot?
+    private var audio: Snapshot?
+    private var combined = Listing.empty
+    private enum Kind {
+        case screenshot, movie, audio
+        func accepts(_ file: URL) -> Bool {
+            switch self {
+            case .screenshot: HistoryFiles.isScreenshot(file)
+            case .movie: ["mp4", "mov", "m4v"].contains(file.pathExtension.lowercased())
+            case .audio: file.pathExtension.lowercased() == "m4a"
+            }
+        }
+    }
 
     static var systemScreenshotFolder: URL {
         if let location = UserDefaults.standard.persistentDomain(forName: "com.apple.screencapture")?["location"] as? String {
@@ -31,17 +43,26 @@ actor HistoryFiles {
         return .desktopDirectory
     }
 
-    func scan(shots: URL?, movies: URL, refresh: Bool) -> (screenshots: Listing, recordings: Listing) {
+    func scan(shots: URL?, movies: URL, sounds: URL? = nil, refresh: Bool) -> (screenshots: Listing, recordings: Listing) {
         if let shots {
-            screenshots = snapshot(in: shots, movie: false, previous: refresh ? nil : screenshots)
+            screenshots = snapshot(in: shots, kind: .screenshot, previous: refresh ? nil : screenshots)
         } else {
             screenshots = nil
         }
-        recordings = snapshot(in: movies, movie: true, previous: refresh ? nil : recordings)
-        return (screenshots?.listing ?? .empty, recordings?.listing ?? .empty)
+        let videos = snapshot(in: movies, kind: .movie, previous: refresh ? nil : recordings)
+        let sounds = sounds.flatMap { snapshot(in: $0, kind: .audio, previous: refresh ? nil : audio) }
+        if videos?.listing !== recordings?.listing || sounds?.listing !== audio?.listing {
+            recordings = videos
+            audio = sounds
+            let a = videos?.listing ?? .empty
+            let b = sounds?.listing ?? .empty
+            combined = Listing(items: (a.items + b.items).sorted { $0.date > $1.date },
+                               inaccessible: a.inaccessible || b.inaccessible)
+        }
+        return (screenshots?.listing ?? .empty, combined)
     }
 
-    private func snapshot(in folder: URL, movie: Bool, previous: Snapshot?) -> Snapshot? {
+    private func snapshot(in folder: URL, kind: Kind, previous: Snapshot?) -> Snapshot? {
         guard !Task.isCancelled else { return previous }
         do {
             let attributes = try FileManager.default.attributesOfItem(atPath: folder.path)
@@ -58,7 +79,7 @@ actor HistoryFiles {
             var recent = [HistoryItem]()
             for url in urls {
                 guard !Task.isCancelled else { return previous }
-                guard movie ? ["mp4", "mov", "m4v"].contains(url.pathExtension.lowercased()) : Self.isScreenshot(url),
+                guard kind.accepts(url),
                       let values = try? url.resourceValues(forKeys: keys),
                       values.isRegularFile == true, values.isSymbolicLink != true, (values.fileSize ?? 0) > 0,
                       !(values.isUbiquitousItem == true && values.ubiquitousItemDownloadingStatus == .notDownloaded),
@@ -67,14 +88,14 @@ actor HistoryFiles {
                 let stamp = HistoryItem.FileStamp(
                     identifier: values.fileIdentifier, attributesChanged: values.attributeModificationDate,
                     size: values.fileSize)
-                let item = HistoryItem(content: movie ? .recording(url) : .screenshot(url), date: date, stamp: stamp)
+                let item = HistoryItem(content: kind == .screenshot ? .screenshot(url) : .recording(url), date: date, stamp: stamp)
                 let index = recent.firstIndex { $0.date < date } ?? recent.endIndex
                 recent.insert(item, at: index)
                 if recent.count > 60 { recent.removeLast() }
             }
             return Snapshot(folder: folder, modified: modified, listing: Listing(items: recent))
         } catch {
-            if movie && (error as? CocoaError)?.code == .fileReadNoSuchFile { return nil }
+            if kind != .screenshot && (error as? CocoaError)?.code == .fileReadNoSuchFile { return nil }
             return Snapshot(folder: folder, modified: .distantPast, listing: Listing(inaccessible: true))
         }
     }

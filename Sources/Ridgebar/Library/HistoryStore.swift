@@ -213,7 +213,7 @@ final class HistoryStore {
         let folder = screenshotsEnabled ? screenshotFolder : nil
         fileWork = Task { [weak self, media] in
             let movies = URL.moviesDirectory.appending(path: "Ridgebar")
-            let result = await media.scan(shots: folder, movies: movies, refresh: refresh)
+            let result = await media.scan(shots: folder, movies: movies, sounds: Recorder.audioFolder, refresh: refresh)
             guard !Task.isCancelled, let self else { return }
             self.fileWork = nil
             guard self.screenshots !== result.screenshots || self.recordings !== result.recordings else { return }

@@ -78,7 +78,7 @@ final class DashboardPanel: NSPanel {
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.escape = { [weak self] in
             guard let self else { return }
-            if case .home = model.destination { hide() } else { model.destination = .home }
+            if model.shadeOpen { model.shadeOpen = false } else if case .home = model.destination { hide() } else { model.destination = .home }
         }
         model.hide = { [weak self] in self?.hide() }
         model.showDesktop = { [weak self] in self?.setDesktop(!(self?.model.desktop ?? true)) }
@@ -90,6 +90,7 @@ final class DashboardPanel: NSPanel {
                 self?.panel.isVisible == true && self?.model.desktop == false
             }
         }
+        model.shade.start()
         model.resources.start()
         model.usage.start()
         model.history.start()
@@ -254,6 +255,7 @@ final class DashboardPanel: NSPanel {
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        if model.updater.installing { return .terminateCancel }
         switch model.recorder.phase {
         case .recording, .stopping:
             pendingQuit = true
@@ -266,6 +268,7 @@ final class DashboardPanel: NSPanel {
 
     func applicationWillTerminate(_ notification: Notification) {
         updates?.cancel()
+        model.shade.stop()
         model.icons.stop()
         model.resources.stop()
         model.history.stop()
