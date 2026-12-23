@@ -245,8 +245,8 @@ private struct HistorySources: View {
 
     private var recordings: some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(L("Screen recordings")).font(.system(size: 14, weight: .semibold))
-            Text(store.recordingsBlocked ? L("Can’t read ~/Movies/Ridgebar.") : L("Shows the latest 60 videos in ~/Movies/Ridgebar."))
+            Text(L("Recordings")).font(.system(size: 14, weight: .semibold))
+            Text(store.recordingsBlocked ? L("Check access to the recording folders.") : L("Up to 60 files each from ~/Movies/Ridgebar and ~/Music/Ridgebar."))
                 .foregroundStyle(store.recordingsBlocked ? .orange : soft).fixedSize(horizontal: false, vertical: true)
         }
     }

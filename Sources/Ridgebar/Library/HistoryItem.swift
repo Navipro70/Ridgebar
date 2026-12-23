@@ -100,10 +100,15 @@ struct HistoryItem: Identifiable, Sendable {
         }
     }
 
+    var isAudio: Bool {
+        if case .recording(let url) = content { return url.pathExtension.lowercased() == "m4a" }
+        return false
+    }
+
     var title: String {
         switch content {
         case .screenshot: return L("Screenshot")
-        case .recording: return L("Screen recording")
+        case .recording: return isAudio ? L("Audio recording") : L("Screen recording")
         case .clip(let clip):
             switch clip.payload {
             case .text(let text):

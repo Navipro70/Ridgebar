@@ -31,6 +31,11 @@ for bundle in "$app" "$ext"; do
 done
 cp Resources/Info.plist "$app/Contents/"
 cp Widget/Info.plist "$ext/Contents/"
+if [[ -n ${BUILD_NUMBER:-} ]]; then
+    for bundle in "$app" "$ext"; do
+        plutil -replace CFBundleVersion -string "$BUILD_NUMBER" "$bundle/Contents/Info.plist"
+    done
+fi
 cp "$bin/Ridgebar" "$app/Contents/MacOS/"
 cp "$work/Ridgebar.icns" "$app/Contents/Resources/"
 cp "$work/RidgebarWidget" "$ext/Contents/MacOS/"

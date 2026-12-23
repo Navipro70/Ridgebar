@@ -167,7 +167,9 @@ struct HistoryRow: View {
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.white.opacity(0.14), lineWidth: 0.6))
             .overlay {
-                if movie {
+                if item.isAudio {
+                    Image(systemName: "waveform").foregroundStyle(ink(0xFFCA91))
+                } else if movie {
                     Image(systemName: "play.fill").font(.system(size: 9, weight: .medium))
                         .frame(width: 19, height: 19).background(.black.opacity(0.5), in: Circle())
                 }

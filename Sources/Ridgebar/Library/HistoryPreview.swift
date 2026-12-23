@@ -53,13 +53,14 @@ struct HistoryPreview: Sendable {
             let asset = AVURLAsset(url: url)
             guard let duration = try? await asset.load(.duration), duration.seconds.isFinite,
                   duration.seconds >= 0, !Task.isCancelled else { return nil }
+            let seconds = Int(duration.seconds.rounded())
+            let detail = item.subtitle + String(format: " · %d:%02d", seconds / 60, seconds % 60)
+            if item.isAudio { return HistoryPreview(image: nil, detail: detail) }
             let generator = AVAssetImageGenerator(asset: asset)
             generator.maximumSize = CGSize(width: 192, height: 128)
             generator.appliesPreferredTrackTransform = true
             let frame = try? await generator.image(at: .zero)
-            let seconds = Int(duration.seconds.rounded())
-            let time = String(format: "%d:%02d", seconds / 60, seconds % 60)
-            return HistoryPreview(image: frame?.image, detail: item.subtitle + " · " + time)
+            return HistoryPreview(image: frame?.image, detail: detail)
         }
     }
 

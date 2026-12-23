@@ -1,0 +1,35 @@
+import CryptoKit
+import Foundation
+import Testing
+
+@testable import Ridgebar
+
+struct UpdateTests {
+  @Test func acceptsOnlyTheExpectedArchiveAndKey() throws {
+    let signer = Curve25519.Signing.PrivateKey()
+    let key = signer.publicKey.rawRepresentation
+    let data = Data("fixture".utf8)
+    let signature = try signer.signature(for: data)
+    try ReleaseArchive.verify(data, signature: signature, publicKey: key)
+    #expect(throws: (any Error).self) { try ReleaseArchive.verify(data, signature: signature) }
+    #expect(throws: (any Error).self) {
+      try ReleaseArchive.verify(data + Data([1]), signature: signature, publicKey: key)
+    }
+  }
+
+  @Test func swapAndRollbackAreSymmetric() throws {
+    let root = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: root) }
+    let old = root.appending(path: "installed.app")
+    let new = root.appending(path: "staged.app")
+    for app in [old, new] {
+      try FileManager.default.createDirectory(at: app, withIntermediateDirectories: true)
+      try Data(app.lastPathComponent.utf8).write(to: app.appending(path: "id"))
+    }
+    for expected in [new, old] {
+      try ReleaseArchive.swap(old, new)
+      let id = try String(contentsOf: old.appending(path: "id"), encoding: .utf8)
+      #expect(id == expected.lastPathComponent)
+    }
+  }
+}

@@ -1,0 +1,59 @@
+name: Build Ridgebar
+on:
+  push:
+    branches: ['**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Test and package for Apple silicon
+        run: |
+          swift --version
+          test "$(uname -m)" = arm64
+          swift test -Xswiftc -warnings-as-errors
+          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4)) ./Tools/build.sh
+          ditto -c -k --keepParent build/Ridgebar.app Ridgebar.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Ridgebar-arm64
+          path: Ridgebar.zip
+          if-no-files-found: error
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: macos-26
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v5
+        with:
+          name: Ridgebar-arm64
+      - name: Sign the archive
+        env:
+          RIDGEBAR_UPDATE_KEY: ${{ secrets.RIDGEBAR_UPDATE_KEY }}
+        run: swift Tools/sign-update.swift Ridgebar.zip
+      - name: Publish immutable build tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          number=$((GITHUB_RUN_NUMBER + 4))
+          version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
+          printf '%s\n' "$number" > build.txt
+          latest=false
+          if [[ "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA" ]]; then latest=true; fi
+          gh release create "build-$number" Ridgebar.zip Ridgebar.zip.sig build.txt \
+            --target "$GITHUB_SHA" --latest="$latest" --title "Ridgebar $version ($number)" \
+            --notes "macOS 26+ · Apple silicon · Ad hoc signed, not notarized. See README for installation and updates."
