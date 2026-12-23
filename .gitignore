@@ -1,0 +1,26 @@
+.DS_Store
+.build/
+.swiftpm/
+build/
+DerivedData/
+*.xcuserstate
+xcuserdata/
+*.p8
+*.p12
+*.cer
+*.mobileprovision
+*.provisionprofile
+.env
+.env.*
+*.key
+*.pem
+*.app/
+*.appex/
+*.dmg
+*.xcarchive/
+# Local tools and caches
+.claude/
+.design-tools/
+.impeccable/
+node_modules/
+dist/

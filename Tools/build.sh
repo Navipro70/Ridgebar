@@ -1,0 +1,52 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")/.."
+mode=${CONFIGURATION:-release}
+identity=${SIGN_IDENTITY:--}
+swift build -c "$mode" --product Ridgebar
+bin=$(swift build -c "$mode" --show-bin-path)
+app="$PWD/build/Ridgebar.app"
+ext="$app/Contents/PlugIns/RidgebarWidget.appex"
+mkdir -p build
+work=$(mktemp -d "$PWD/build/temp.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+icons="$work/Ridgebar.iconset"
+mkdir -p "$icons"
+for size in 16 32 128 256 512; do
+    for scale in 1 2; do
+        px=$((size*scale))
+        suffix=""
+        if [[ $scale == 2 ]]; then suffix="@2x"; fi
+        sips -z "$px" "$px" Resources/Icon.png --out "$icons/icon_${size}x${size}${suffix}.png" >/dev/null
+    done
+done
+iconutil -c icns "$icons" -o "$work/Ridgebar.icns"
+swiftc -swift-version 6 -parse-as-library -O -target "$(uname -m)-apple-macos26.0" \
+    -application-extension Sources/Ridgebar/App/{WidgetSnapshot,Strings,Horizon,Clock}.swift Widget/RidgebarWidgets.swift \
+    -Xlinker -e -Xlinker _NSExtensionMain -o "$work/RidgebarWidget"
+if [[ -e "$app" ]]; then mv "$app" "$work/prior.app"; fi
+for bundle in "$app" "$ext"; do
+    mkdir -p "$bundle/Contents/"{MacOS,Resources}
+    cp -R Resources/*.lproj "$bundle/Contents/Resources/"
+done
+cp Resources/Info.plist "$app/Contents/"
+cp Widget/Info.plist "$ext/Contents/"
+cp "$bin/Ridgebar" "$app/Contents/MacOS/"
+cp "$work/Ridgebar.icns" "$app/Contents/Resources/"
+cp "$work/RidgebarWidget" "$ext/Contents/MacOS/"
+codesign --force --sign "$identity" --entitlements Widget/Widget.entitlements "$ext"
+codesign --force --sign "$identity" "$app"
+codesign --verify --deep --strict "$app"
+echo "Built $app"
+if [[ ${1:-} == --install ]]; then
+    dest="$HOME/Applications/Ridgebar.app"
+    mkdir -p "$HOME/Applications"
+    if [[ -e "$dest" ]]; then
+        if pgrep -x Ridgebar >/dev/null; then echo "Quit Ridgebar and try again." >&2; exit 1; fi
+        mv "$dest" "$HOME/.Trash/Ridgebar-$(date +%s).app"
+    fi
+    ditto "$app" "$dest"
+    /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$dest"
+    pluginkit -a "$dest/Contents/PlugIns/RidgebarWidget.appex"
+    echo "Installed $dest"
+fi

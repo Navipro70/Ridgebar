@@ -1,0 +1,12 @@
+Ridgebar
+Copyright (c) 2026 Dmitry Matatov. MIT license, see LICENSE.
+
+The menu bar divider uses a technique popularized by Hidden Bar.
+A wide status item pushes icons to its left out of view.
+No Hidden Bar source is included.
+Hidden Bar https://github.com/dwarvesf/hidden
+MIT License, Copyright (c) 2019 Dwarves Foundation
+
+The provider icons and desktop thumbnails shown in the demo screenshots
+come from apps and system resources available on the build Mac.
+Their respective owners retain all rights to those marks and images.

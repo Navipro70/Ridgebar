@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key>
+	<string>en</string>
+	<key>CFBundleDisplayName</key>
+	<string>Ridgebar</string>
+	<key>CFBundleExecutable</key>
+	<string>Ridgebar</string>
+	<key>CFBundleIconFile</key>
+	<string>Ridgebar</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.navipro70.Ridgebar</string>
+	<key>CFBundleName</key>
+	<string>Ridgebar</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0.0</string>
+	<key>CFBundleURLTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleURLName</key>
+			<string>Ridgebar</string>
+			<key>CFBundleURLSchemes</key>
+			<array>
+				<string>ridgebar</string>
+			</array>
+		</dict>
+	</array>
+	<key>CFBundleVersion</key>
+	<string>1</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>26.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSDesktopFolderUsageDescription</key>
+	<string>Show screenshots from the folder you choose.</string>
+	<key>NSDocumentsFolderUsageDescription</key>
+	<string>Show screenshots from the folder you choose.</string>
+	<key>NSDownloadsFolderUsageDescription</key>
+	<string>Show screenshots from the folder you choose.</string>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Ridgebar contributors</string>
+</dict>
+</plist>
