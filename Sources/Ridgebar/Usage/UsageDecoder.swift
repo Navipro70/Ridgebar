@@ -149,8 +149,18 @@ enum UsageDecoder {
 
     static func codexSession(_ tail: Data) -> UsageReading? {
         let marker = Data(#""rate_limits""#.utf8)
+        let newline = Data([10])
         let json = decoder()
-        for line in tail.split(separator: 10).reversed() where line.range(of: marker) != nil {
+        // A tail can contain thousands of lines. Locate just the candidate events, newest first.
+        var end = tail.endIndex
+        while !Task.isCancelled,
+            let match = tail.range(of: marker, options: .backwards, in: tail.startIndex..<end)
+        {
+            let start = tail.range(of: newline, options: .backwards, in: tail.startIndex..<match.lowerBound)?
+                .upperBound ?? tail.startIndex
+            let stop = tail.range(of: newline, in: match.upperBound..<end)?.lowerBound ?? end
+            let line = tail[start..<stop]
+            end = start
             guard let event = try? json.decode(CodexEvent.self, from: line),
                   event.type == "event_msg", event.payload.type == "token_count",
                   let fetched = timestamp(event.timestamp),

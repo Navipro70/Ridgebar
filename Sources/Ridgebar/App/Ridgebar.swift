@@ -21,6 +21,21 @@ enum Ridgebar {
 final class DashboardPanel: NSPanel {
     override var canBecomeKey: Bool { true }
     var escape: (() -> Void)?
+
+    func attachDashboard(_ model: Dashboard) {
+        guard !(contentView is NSHostingView<DashboardView>) else { return }
+        let host = NSHostingView(rootView: DashboardView(model: model))
+        // The panel has a fixed size. Don't remeasure its size constraints on every metric change.
+        host.sizingOptions = []
+        contentView = host
+    }
+
+    func dismissDashboard() {
+        orderOut(nil)
+        // orderOut alone leaves timelines and animated metric updates running off screen.
+        contentView = nil
+    }
+
     override func cancelOperation(_ sender: Any?) { escape?() }
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
         if event.modifierFlags.intersection(.deviceIndependentFlagsMask) == .command {
@@ -37,9 +52,10 @@ final class DashboardPanel: NSPanel {
     private let model: Dashboard
     private let panel = DashboardPanel(
         contentRect: NSRect(x: 0, y: 0, width: 416, height: 538),
-        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var updates: Task<Void, Never>?
+    private var showingStopIcon = false
     private var pendingQuit = false
     private var showing = false
     private var pendingRoute: URL?
@@ -64,7 +80,6 @@ final class DashboardPanel: NSPanel {
             guard let self else { return }
             if case .home = model.destination { hide() } else { model.destination = .home }
         }
-        panel.contentView = NSHostingView(rootView: DashboardView(model: model))
         model.hide = { [weak self] in self?.hide() }
         model.showDesktop = { [weak self] in self?.setDesktop(!(self?.model.desktop ?? true)) }
         model.updateLevel = { [weak self] in self?.updateLevel() }
@@ -84,7 +99,7 @@ final class DashboardPanel: NSPanel {
         updates = Task { [weak self] in
             var tick = 0
             var published: [UsageLimit] = []
-            while !Task.isCancelled {
+            while !Task.isCancelled, self != nil {
                 self?.updateStatus()
                 if let model = self?.model, tick % 300 == 5 || published != model.usage.limits {
                     published = model.usage.limits
@@ -100,16 +115,23 @@ final class DashboardPanel: NSPanel {
 
     private func updateStatus() {
         let recording = model.recorder.phase == .recording
-        let image = recording ? "stop.circle.fill" : "mountain.2.fill"
-        let cpu = model.resources.summary.cpu.map { " \(Int($0.total.rounded()))%" } ?? ""
-        let title =
-            recording
-            ? " " + model.recorder.elapsedText
-            : UserDefaults.standard.object(forKey: "showCPU") as? Bool == false ? "" : cpu
-        if item.button?.title != title || item.button?.image == nil {
-            item.button?.image = NSImage(systemSymbolName: image, accessibilityDescription: "Ridgebar")
-            item.button?.title = title
+        guard let button = item.button else { return }
+        if showingStopIcon != recording || button.image == nil {
+            let image = recording ? "stop.circle.fill" : "mountain.2.fill"
+            button.image = NSImage(systemSymbolName: image, accessibilityDescription: "Ridgebar")
+            showingStopIcon = recording
         }
+        let title: String
+        if recording {
+            title = " " + model.recorder.elapsedText
+        } else if UserDefaults.standard.object(forKey: "showCPU") as? Bool != false,
+            let cpu = model.resources.summary.cpu
+        {
+            title = " \(Int(cpu.total.rounded()))%"
+        } else {
+            title = ""
+        }
+        if button.title != title { button.title = title }
     }
 
     private func recorderChanged() {
@@ -118,6 +140,7 @@ final class DashboardPanel: NSPanel {
             if pendingQuit {
                 NSApp.reply(toApplicationShouldTerminate: true)
             } else if model.desktop {
+                panel.attachDashboard(model)
                 panel.orderFrontRegardless()
             }
         }
@@ -158,7 +181,7 @@ final class DashboardPanel: NSPanel {
         showing = true
         defer { showing = false }
         model.destination = destination
-        if case .resources = destination { model.resources.detailed = true }
+        panel.attachDashboard(model)
         model.icons.expand()
         model.usage.refreshIfStale()
         model.history.refresh()
@@ -203,8 +226,7 @@ final class DashboardPanel: NSPanel {
     }
 
     private func hide() {
-        model.resources.detailed = false
-        panel.orderOut(nil)
+        panel.dismissDashboard()
         model.destination = .home
         model.icons.touch()
     }
@@ -244,6 +266,7 @@ final class DashboardPanel: NSPanel {
 
     func applicationWillTerminate(_ notification: Notification) {
         updates?.cancel()
+        model.icons.stop()
         model.resources.stop()
         model.history.stop()
         model.usage.stop()

@@ -23,7 +23,8 @@ struct Metrics: View {
         _ key: String, _ value: Double?, _ unit: String, _ points: [Double] = [], _ color: Color = .clear,
         digits: Int = 0
     ) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
+        let readout = value?.formatted(.number.precision(.fractionLength(digits))) ?? "—"
+        return VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 6) {
                 Text(key).font(.system(size: 11.5, weight: .medium)).foregroundStyle(soft)
                 if unit == "%" {
@@ -38,9 +39,9 @@ struct Metrics: View {
                 }
             }
             HStack(alignment: .firstTextBaseline, spacing: unit == "%" ? 1 : 3) {
-                Text(value?.formatted(.number.precision(.fractionLength(digits))) ?? "—")
-                    .contentTransition(.numericText(value:value ?? 0))
-                    .animation(reduceMotion ? nil : .smooth(duration:0.25),value:value)
+                Text(readout)
+                    .contentTransition(.numericText(value: value ?? 0))
+                    .animation(reduceMotion ? nil : .smooth(duration: 0.25), value: readout)
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
                 if value != nil {
                     Text(unit).font(.system(size: 12.5, weight: .medium)).foregroundStyle(text.opacity(0.88))

@@ -52,7 +52,8 @@ import SwiftUI
     private var spacer: NSStatusItem?
     private var lastActivity = Date()
     private var timer: Timer?
-    private var observers: [NSObjectProtocol] = []
+    private var menuObservers: [NSObjectProtocol] = []
+    private var screenObserver: NSObjectProtocol?
     private var appsObservation: NSKeyValueObservation?
     private var clickMonitor: Any?
     /// the user clicked a shown icon: its menu or panel is probably open
@@ -70,9 +71,16 @@ import SwiftUI
     func attach(main: NSStatusItem, isPopoverShown: @escaping () -> Bool) {
         self.main = main
         self.isPopoverShown = isPopoverShown
+        refresh()
+    }
+
+    private func startMonitoring() {
         // KVO sees every launch and quit, including menu-bar-only (LSUIElement) apps like Ice or Bartender
         appsObservation = NSWorkspace.shared.observe(\.runningApplications) { [weak self] _, _ in
-            DispatchQueue.main.async { self?.refresh() }
+            DispatchQueue.main.async {
+                guard self?.appsObservation != nil else { return }
+                self?.refresh()
+            }
         }
         // Without Screen Recording, macOS hides other apps' windows from CGWindowList, so a menu or panel
         // opened from a shown icon is noticed through the click that opened it and HIToolbox's menu
@@ -82,13 +90,13 @@ import SwiftUI
             self?.globalClick()
         }
         let dnc = DistributedNotificationCenter.default()
-        observers.append(
+        menuObservers.append(
             dnc.addObserver(
                 forName: .init("com.apple.HIToolbox.beginMenuTrackingNotification"), object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated { self?.menuTracking = true }
             })
-        observers.append(
+        menuObservers.append(
             dnc.addObserver(
                 forName: .init("com.apple.HIToolbox.endMenuTrackingNotification"), object: nil, queue: .main
             ) { [weak self] _ in
@@ -97,13 +105,27 @@ import SwiftUI
                     self?.touch()
                 }
             })
-        observers.append(
-            NotificationCenter.default.addObserver(
-                forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
-            ) { [weak self] _ in
-                MainActor.assumeIsolated { self?.applyLength() }
-            })
-        refresh()
+        screenObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didChangeScreenParametersNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.applyLength() }
+        }
+    }
+
+    func stop() {
+        timer?.invalidate()
+        timer = nil
+        appsObservation?.invalidate()
+        appsObservation = nil
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
+        if let screenObserver { NotificationCenter.default.removeObserver(screenObserver) }
+        screenObserver = nil
+        for token in menuObservers { DistributedNotificationCenter.default().removeObserver(token) }
+        menuObservers.removeAll()
+        menuTracking = false
+        interactingSince = nil
+        pinned = false
     }
 
     // MARK: state
@@ -111,8 +133,12 @@ import SwiftUI
     /// create or remove the two items to match the setting and the running apps.
     /// Left to right: [hidden icons] [spacer] [toggle ‹/›] [shown icons] [Ridgebar]
     func refresh() {
-        conflict = runningConflicts()
-        let want = enabled && conflict.isEmpty && main != nil
+        let monitoring = enabled && main != nil
+        if monitoring && appsObservation == nil { startMonitoring() }
+        if !monitoring && appsObservation != nil { stop() }
+        let conflicts = monitoring ? runningConflicts() : []
+        if conflicts != conflict { conflict = conflicts }
+        let want = monitoring && conflicts.isEmpty
         if want, toggleItem == nil {
             let ud = UserDefaults.standard
             // macOS forgets an item's position when it is removed; put back the one saved below.
@@ -147,6 +173,8 @@ import SwiftUI
             toggleItem = nil
             spacer = nil
             expanded = true
+            pinned = false
+            interactingSince = nil
             wrongOrder = false
             timer?.invalidate()
             timer = nil
@@ -175,13 +203,14 @@ import SwiftUI
     }
 
     func runningConflicts() -> [String] {
-        let apps = NSWorkspace.shared.runningApplications
+        let apps = NSWorkspace.shared.runningApplications.map {
+            (bundle: $0.bundleIdentifier ?? "", name: $0.localizedName ?? "")
+        }
         var out: [String] = []
         for c in Self.conflicting
         where apps.contains(where: {
-            $0.bundleIdentifier == c.bundle || ($0.bundleIdentifier ?? "").hasPrefix(c.bundle + ".")
-                || ($0.localizedName ?? "") == c.name
-                || (c.name == "Bartender" && ($0.localizedName ?? "").hasPrefix("Bartender "))
+            $0.bundle == c.bundle || $0.bundle.hasPrefix(c.bundle + ".")
+                || $0.name == c.name || (c.name == "Bartender" && $0.name.hasPrefix("Bartender "))
         }) { out.append(c.name) }
         return out
     }
@@ -190,20 +219,23 @@ import SwiftUI
 
     func expand() {
         guard toggleItem != nil else { return }
-        expanded = true
         touch()
+        guard !expanded else { return }
+        expanded = true
+        startTimer()
         applyLength()
     }
     func collapse() {
         guard toggleItem != nil, !arranging else { return }
         checkOrder()
         if wrongOrder {
-            expanded = true
-            applyLength()
+            expand()
             warnOrderOnce()
             return
         }
         expanded = false
+        timer?.invalidate()
+        timer = nil
         pinned = false
         interactingSince = nil
         applyLength()
@@ -258,7 +290,8 @@ import SwiftUI
             wrongOrder = false
             return
         }
-        wrongOrder = tw.frame.minX > mw.frame.minX
+        let invalid = tw.frame.minX > mw.frame.minX
+        if wrongOrder != invalid { wrongOrder = invalid }
     }
     func recheckOrder() { if toggleItem != nil, expanded { checkOrder() } }
 
@@ -272,8 +305,12 @@ import SwiftUI
 
     private func startTimer() {
         timer?.invalidate()
-        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.tick() }
+        timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] timer in
+            guard let self else {
+                timer.invalidate()
+                return
+            }
+            MainActor.assumeIsolated { self.tick() }
         }
     }
     private func tick() {

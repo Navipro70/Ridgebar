@@ -26,11 +26,12 @@ struct HistoryView: View {
             } else {
                 searchField
                 filters
-                if results.isEmpty {
+                let matches = results
+                if matches.isEmpty {
                     empty
                 } else {
                     TimelineView(.periodic(from: .now, by: 30)) { context in
-                        groups(at: context.date)
+                        groups(matches, at: context.date)
                     }
                 }
                 footer
@@ -108,7 +109,7 @@ struct HistoryView: View {
         .padding(.horizontal, 18).padding(.vertical, 11)
     }
 
-    private func groups(at now: Date) -> some View {
+    private func groups(_ results: [HistoryItem], at now: Date) -> some View {
         let grouped = Dictionary(grouping: results, by: { $0.group(at: now) })
         return ScrollView {
             LazyVStack(alignment: .leading, spacing: 0) {

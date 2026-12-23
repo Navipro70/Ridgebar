@@ -1,10 +1,48 @@
 import AVFoundation
 import ScreenCaptureKit
+import SwiftUI
 import Testing
 
 @testable import Ridgebar
 
 struct AppTests {
+    @Test @MainActor func hiddenPanelDropsItsHostAndReopensWithTheSameModel() throws {
+        _ = NSApplication.shared
+        let model = Dashboard(demo: true)
+        let size = NSSize(width: 416, height: 538)
+        let panel = DashboardPanel(contentRect: NSRect(origin: .zero, size: size),
+                                   styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        for _ in 0..<3 {
+            panel.attachDashboard(model)
+            let host = try #require(panel.contentView as? NSHostingView<DashboardView>)
+            #expect(host.rootView.model === model)
+            #expect(host.bounds.size == size)
+            #expect(host.sizingOptions.isEmpty)
+            panel.attachDashboard(model)
+            #expect(panel.contentView === host)
+            panel.dismissDashboard()
+            #expect(!(panel.contentView is NSHostingView<DashboardView>))
+        }
+    }
+
+    @Test @MainActor func dashboardRoutesOwnSamplingAndArrangementWithoutAView() {
+        let model = Dashboard(demo: true)
+        #expect(!model.resources.detailed)
+        #expect(!model.icons.arranging)
+        model.destination = .resources
+        #expect(model.resources.detailed)
+        model.destination = .settings
+        #expect(!model.resources.detailed)
+        #expect(model.icons.arranging)
+        model.destination = .history
+        #expect(!model.icons.arranging)
+        model.destination = .resources
+        model.destination = .home
+        #expect(!model.resources.detailed)
+        #expect(model.resources.cpuHistory.last == 16)
+        #expect(!model.history.items.isEmpty)
+    }
+
     @Test func landscapeFollowsLocalHour() {
         #expect(Landscape(hour: 5) == .night)
         #expect(Landscape(hour: 6) == .sunset)

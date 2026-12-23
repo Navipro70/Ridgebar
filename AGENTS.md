@@ -13,7 +13,7 @@ Ridgebar is an independent macOS menu bar app. Read [architecture](docs/Architec
 
 ## Engineering
 
-Use Swift 6.3 strict concurrency, SwiftUI, AppKit and the system frameworks already present. Keep the executable in one SwiftPM target. Group files by feature, keep blocking work away from the main actor and cancel loops at teardown. Keep the extension entry point and entitlement separate. No runtime host, companion service or third-party package is required.
+Use Swift 6.3 strict concurrency, SwiftUI, AppKit and the system frameworks already present. Keep the executable in one SwiftPM target. Group files by feature, keep blocking work away from the main actor and cancel loops at teardown. Keep the hidden dashboard detached while summary sampling, enabled history sources, usage refresh and widgets continue. Check repeated open and close cycles after panel changes. Keep the extension entry point and entitlement separate. No runtime host, companion service or third-party package is required.
 
 Run `swift test -Xswiftc -warnings-as-errors` and `./Tools/build.sh`. Render both localizations when editing UI. Verify the app bundle, extension, menus and permission-denied cases as applicable. Report untested behavior clearly. Use synthetic fixtures, private pasteboards, temporary folders and isolated defaults. Never start a real recording, read personal sessions, change login settings or grant privacy permissions from automated tests.
 

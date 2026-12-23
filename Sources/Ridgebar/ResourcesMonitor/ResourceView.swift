@@ -50,8 +50,6 @@ struct ResourceView: View {
         .foregroundStyle(text)
         .lineLimit(1)
         .background(base)
-        .onAppear { store.detailed = true }
-        .onDisappear { store.detailed = false }
     }
 
     private var divider: some View {

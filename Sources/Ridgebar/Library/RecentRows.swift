@@ -81,7 +81,7 @@ struct HistoryRow: View {
         .accessibilityLabel(Text(verbatim: "\(shortcut) · \(item.title)"))
         .accessibilityValue(Text(verbatim: detail))
         .contextMenu { actions }
-        .task(id: item.date) { await loadPreview() }
+        .task(id: item.revision) { await loadPreview() }
     }
 
     private var row: some View {
@@ -122,12 +122,16 @@ struct HistoryRow: View {
     }
 
     private func loadPreview() async {
-        guard !store.demo else { return }
-        if case .clip(let clip) = item.content, let identifier = clip.bundleID,
-           let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
-            appIcon = NSWorkspace.shared.icon(forFile: app.path)
+        guard !store.demo, !Task.isCancelled else { return }
+        preview = nil
+        if case .clip(let clip) = item.content {
+            if let identifier = clip.bundleID,
+               let app = NSWorkspace.shared.urlForApplication(withBundleIdentifier: identifier) {
+                appIcon = NSWorkspace.shared.icon(forFile: app.path)
+            }
+            guard case .image = clip.payload else { return }
         }
-        let result = await HistoryPreview.load(item)
+        let result = await store.preview(for: item)
         if !Task.isCancelled { preview = result }
     }
 

@@ -2,12 +2,47 @@ import AppKit
 import AVFoundation
 import ImageIO
 
+/// Keep only small decoded previews, never source clips. Reopening the dashboard can reuse the last rows.
+struct HistoryPreviewCache {
+    private struct Entry {
+        let revision: HistoryItem.Revision
+        let preview: HistoryPreview
+    }
+
+    private var entries: [Entry] = []
+    let limit: Int
+
+    init(limit: Int = 12) { self.limit = limit }
+
+    mutating func preview(for item: HistoryItem) -> HistoryPreview? {
+        let revision = item.revision
+        guard let index = entries.firstIndex(where: { $0.revision == revision }) else { return nil }
+        let entry = entries.remove(at: index)
+        entries.append(entry)
+        return entry.preview
+    }
+
+    mutating func insert(_ preview: HistoryPreview, for item: HistoryItem) {
+        let revision = item.revision
+        entries.removeAll { $0.revision.id == revision.id }
+        entries.append(Entry(revision: revision, preview: preview))
+        if entries.count > limit { entries.removeFirst() }
+    }
+
+    mutating func retain(_ items: [HistoryItem]) {
+        guard !entries.isEmpty else { return }
+        let revisions = Set(items.lazy.map(\.revision))
+        entries.removeAll { !revisions.contains($0.revision) }
+    }
+}
+
 /// A row only needs a small preview. Decode off the main actor and never write thumbnails to disk.
 struct HistoryPreview: Sendable {
     let image: CGImage?
     let detail: String
 
     @concurrent static func load(_ item: HistoryItem) async -> HistoryPreview? {
+        guard !Task.isCancelled else { return nil }
         switch item.content {
         case .screenshot(let url):
             return still(CGImageSourceCreateWithURL(url as CFURL, nil))

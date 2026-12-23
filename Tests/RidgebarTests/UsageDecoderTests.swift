@@ -101,6 +101,16 @@ struct UsageDecoderTests {
         #expect(try UsageReader.codexSessions(root: root).limits.first?.used == 38)
     }
 
+    @Test func sessionTailSupportsNonzeroOffsetsAndSkipsIncompleteDuplicateMarkers() throws {
+        let valid = event(at: "12:00:00", used: 23)
+        let invalid = #"{ "rate_limits":null, "nested":{"rate_limits":"partial""#
+        let data = Data(("discard\n" + valid + "\r\n\n" + invalid).utf8)
+        let tail = data.dropFirst(8)
+        #expect(UsageDecoder.codexSession(tail)?.limits.first?.used == 23)
+        #expect(UsageDecoder.codexSession(Data(invalid.utf8)) == nil)
+        #expect(UsageDecoder.codexSession(Data()) == nil)
+    }
+
     @Test func readOnlyCustomProfilesAndNoSilentAccountFallback() async throws {
         let files = FileManager.default
         let root = files.temporaryDirectory.appending(path: UUID().uuidString)

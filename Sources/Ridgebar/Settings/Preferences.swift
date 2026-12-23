@@ -77,7 +77,7 @@ struct Preferences: View {
                 }
             }.formStyle(.grouped).scrollContentBackground(.hidden).toggleStyle(.switch).controlSize(.small)
                 .disabled(model.demo)
-        }.onAppear { icons.arranging = true }.onDisappear { icons.arranging = false }
+        }
     }
 
     private func link(_ title: String, _ page: Destination) -> some View {

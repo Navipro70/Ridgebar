@@ -3,6 +3,22 @@ import Testing
 @testable import Ridgebar
 
 struct ResourcesTests {
+    @Test func topProcessesKeepSixHighestBreakingTiesByPID() {
+        var old = ActivityCounters(ticks: 100, nanoseconds: 0)
+        var new = ActivityCounters(ticks: 200, nanoseconds: 1_000_000_000)
+        for i in 1...400 {
+            let pid = Int32.max - Int32(i)
+            let load = i % 35
+            old.processes[pid] = ProcessCounter(start: 10, ticks: 50, footprint: 1)
+            new.processes[pid] = ProcessCounter(start: 10, ticks: 50 + UInt64(load), footprint: Double(load))
+        }
+        let top = new.ranked(since: old)
+        let expected = [384, 349, 314, 279, 244, 209].map { Int32.max - Int32($0) }
+        #expect(top.memory.map(\.id) == expected)
+        #expect(top.cpu?.map(\.id) == expected)
+        #expect(top.processCount == 400)
+    }
+
     @Test func coreLoadAggregatesTicksAcrossCoresAndSurvivesCounterWrap() throws {
         func ticks(user: UInt32, system: UInt32, idle: UInt32, nice: UInt32 = 0) -> [UInt32] {
             var values = [UInt32](repeating: 0, count: Int(CPU_STATE_MAX))

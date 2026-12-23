@@ -14,4 +14,4 @@ Ridgebar samples the summary roughly every two seconds and keeps up to 60 CPU an
 
 ## Integration and privacy
 
-ResourceStore.start() begins summary sampling. ResourceView toggles the detailed property on appearance and disappearance. ResourceStore.stop() cancels both loops. Closing details drops process names, PIDs and interface data. The sampler uses Mach, libproc, IOKit and system calls locally. It reads no command-line arguments and makes no network requests. macOS can restrict which processes and counters are visible.
+ResourceStore.start() begins summary sampling. Dashboard changes the detailed property on entry to and exit from the Resources route. Hiding the panel returns to Home and detaches the view. Summary sampling continues so the menu bar, widgets and graphs have current data. ResourceStore.stop() cancels both loops. Closing details drops process names, PIDs and interface data. The sampler uses Mach, libproc, IOKit and system calls locally. It reads no command-line arguments and makes no network requests. macOS can restrict which processes and counters are visible.

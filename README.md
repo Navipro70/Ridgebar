@@ -39,6 +39,8 @@ The script builds and verifies the app and its WidgetKit extension. Omit `--inst
 - **Settings** — use ••• or right-click the menu bar icon to control launch at login, CPU text, the movable desktop panel and hiding other menu bar icons. With hiding enabled, ⌘-drag icons left of the arrow. Option-click the mountain to toggle them. If macOS changes the layout or another icon manager is active, turn hiding off.
 - **Widgets** — look for Ridgebar, Resources and AI usage in Edit Widgets. WidgetKit controls refresh timing. Registration and reading the local snapshot depend on signing and system policy. The desktop panel is available directly from the app.
 
+When you dismiss the panel, Ridgebar releases its dashboard view. The menu bar, resource history, widgets and enabled sources keep updating. To [measure background CPU and memory](docs/Verification.md#idle-measurements), close the panel and run `swift Tools/measure-idle.swift`.
+
 ## Privacy
 
 Clipboard, screenshot and subscription sources start off. The local clipboard archive has a seven-day lifetime, a limit of 100 items and a 32 MiB payload budget. It skips marked secrets, but unmarked passwords can be saved. Records have no separate encryption. See [retention, permissions and clearing history](docs/History.md).

@@ -14,7 +14,7 @@ struct ActivityCounters {
 
     func ranked(since previous: Self?) -> ResourceDetails {
         var result = ResourceDetails(processCount: processes.count)
-        result.memory = Self.top(processes.mapValues(\.footprint))
+        result.memory = Self.top(processes.lazy.map { (key: $0.key, value: $0.value.footprint) })
         guard let previous, nanoseconds > previous.nanoseconds, ticks > previous.ticks else {
             result.collecting = true
             return result
@@ -51,11 +51,22 @@ struct ActivityCounters {
         return result
     }
 
-    private static func top(_ values: [Int32: Double], names: [Int32: String] = [:]) -> [ResourceProcess] {
-        values.sorted { $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value }
-            .prefix(6).map { pid, value in
-                ResourceProcess(id: pid, name: names[pid] ?? ProcessCounter.name(pid), value: value)
-            }
+    private typealias Value = (key: Int32, value: Double)
+
+    private static func top(_ values: some Sequence<Value>, names: [Int32: String] = [:]) -> [ResourceProcess] {
+        func higher(_ lhs: Value, _ rhs: Value) -> Bool {
+            lhs.value == rhs.value ? lhs.key < rhs.key : lhs.value > rhs.value
+        }
+        var best = [Value]()
+        for candidate in values {
+            if best.count == 6, let last = best.last, !higher(candidate, last) { continue }
+            let index = best.firstIndex { higher(candidate, $0) } ?? best.endIndex
+            best.insert(candidate, at: index)
+            if best.count > 6 { best.removeLast() }
+        }
+        return best.map { pid, value in
+            ResourceProcess(id: pid, name: names[pid] ?? ProcessCounter.name(pid), value: value)
+        }
     }
 }
 

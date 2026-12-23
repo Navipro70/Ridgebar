@@ -16,7 +16,14 @@ final class Dashboard {
     let device: String
     var desktop = false
     var floating = false
-    var destination: Destination = .home
+    var destination: Destination = .home {
+        didSet {
+            // Delayed disappearance callbacks from a previous host must not stop a newly opened page.
+            guard destination != oldValue else { return }
+            if oldValue == .resources || destination == .resources { resources.detailed = destination == .resources }
+            if oldValue == .settings || destination == .settings { icons.arranging = destination == .settings }
+        }
+    }
     var showDesktop: (() -> Void)?
     var updateLevel: (() -> Void)?
     var hide: (() -> Void)?

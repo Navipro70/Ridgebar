@@ -12,7 +12,7 @@ Open **Recents → Sources & privacy** using the sliders button or the status li
 - **Screenshots** reads the selected folder, initially the macOS screenshot location or Desktop. Use **Choose folder** to enable another location. If access fails, reselect the folder or check Files & Folders in System Settings. This source shows up to 60 recent PNG, JPEG, HEIC and TIFF screenshots. Ridgebar recognizes the macOS screen capture attribute and common English and Russian screenshot filenames. A renamed file can be missed if its original metadata was stripped.
 - **Recordings** lists up to 60 MP4, MOV and M4V files in `~/Movies/Ridgebar`. The app adds new recordings when they finish.
 
-Folder scans are local and nonrecursive. They skip hidden entries, symbolic links and undownloaded iCloud files. Thumbnails are generated in memory. Turning off screenshot discovery removes those rows from view. Originals stay in their folders.
+Folder scans are local and nonrecursive. They skip hidden entries, symbolic links and undownloaded iCloud files. Unchanged directories reuse the previous listing between full scans. Opening the panel or the periodic full scan also picks up changes made in place. The app keeps up to 12 small thumbnails in memory, keyed by item and modification time. File previews also account for the file identifier, size and metadata change time when available. Removing an item from the list also evicts its thumbnail. Turning off screenshot discovery removes those rows from view. Originals stay in their folders.
 
 ## Clipboard privacy
 

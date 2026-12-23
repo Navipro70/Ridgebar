@@ -16,8 +16,9 @@ final class HistoryStore {
     private(set) var feedback: (id: String, success: Bool)?
 
     @ObservationIgnored private var clips: [HistoryClip] = []
-    @ObservationIgnored private var screenshots: [HistoryItem] = []
-    @ObservationIgnored private var recordings: [HistoryItem] = []
+    @ObservationIgnored private var screenshots = HistoryFiles.Listing.empty
+    @ObservationIgnored private var recordings = HistoryFiles.Listing.empty
+    @ObservationIgnored private var previews = HistoryPreviewCache()
     @ObservationIgnored private var pasteboard = Clipboard()
     @ObservationIgnored private let media = HistoryFiles()
     @ObservationIgnored private var archive: ClipArchive?
@@ -74,6 +75,7 @@ final class HistoryStore {
         fileWork = nil
         resetFeedback?.cancel()
         feedback = nil
+        previews.retain([])
         // Let queued writes, especially a requested clear, finish in order.
     }
 
@@ -94,7 +96,7 @@ final class HistoryStore {
         screenshotsEnabled = enabled
         if !demo && !enabled {
             screenshotsBlocked = false
-            screenshots = []
+            screenshots = .empty
         }
         rebuild()
         guard !demo else { return }
@@ -122,8 +124,8 @@ final class HistoryStore {
     func addRecording(_ url: URL) {
         guard !demo, url.isFileURL else { return }
         fileWork?.cancel()
-        recordings.removeAll { $0.id == url.path }
-        recordings.insert(HistoryItem(content: .recording(url), date: .now), at: 0)
+        let movie = HistoryItem(content: .recording(url), date: .now)
+        recordings = HistoryFiles.Listing(items: [movie] + recordings.items.filter { $0.id != movie.id })
         rebuild()
         scan(refresh: true)
     }
@@ -131,6 +133,16 @@ final class HistoryStore {
     func copy(_ item: HistoryItem) {
         let success = demo || pasteboard.write(item, to: .general)
         flash(item, success: success)
+    }
+
+    func preview(for item: HistoryItem) async -> HistoryPreview? {
+        guard !demo, !Task.isCancelled else { return nil }
+        if let cached = previews.preview(for: item) { return cached }
+        let revision = item.revision
+        guard let result = await HistoryPreview.load(item), !Task.isCancelled,
+              items.contains(where: { $0.revision == revision }) else { return nil }
+        if result.image != nil { previews.insert(result, for: item) }
+        return result
     }
 
     func reveal(_ item: HistoryItem) {
@@ -204,19 +216,21 @@ final class HistoryStore {
             let result = await media.scan(shots: folder, movies: movies, refresh: refresh)
             guard !Task.isCancelled, let self else { return }
             self.fileWork = nil
+            guard self.screenshots !== result.screenshots || self.recordings !== result.recordings else { return }
             self.screenshotsBlocked = result.screenshots.inaccessible
             self.recordingsBlocked = result.recordings.inaccessible
-            self.screenshots = result.screenshots.items
-            self.recordings = result.recordings.items
+            self.screenshots = result.screenshots
+            self.recordings = result.recordings
             self.rebuild()
         }
     }
 
     private func rebuild() {
         let saved = clips.map { HistoryItem(content: .clip($0), date: $0.date) }
-        let visibleShots = screenshotsEnabled ? screenshots : []
-        let combined = (visibleShots + recordings + saved).sorted { $0.date > $1.date }
-        if !items.elementsEqual(combined, by: { $0.id == $1.id && $0.date == $1.date }) {
+        let visibleShots = screenshotsEnabled ? screenshots.items : []
+        let combined = (visibleShots + recordings.items + saved).sorted { $0.date > $1.date }
+        if !items.elementsEqual(combined, by: { $0.revision == $1.revision }) {
+            previews.retain(combined)
             items = combined
         }
     }
@@ -224,11 +238,13 @@ final class HistoryStore {
     private func loadExamples() {
         let now = Date()
         let root = URL(filePath: "/Demo", directoryHint: .isDirectory)
-        screenshots = [
+        screenshots = HistoryFiles.Listing(items: [
             HistoryItem(content: .screenshot(root.appending(path: "Screenshot.png")), date: now),
             HistoryItem(content: .screenshot(root.appending(path: "Desktop screenshot.png")), date: now - 1260)
-        ]
-        recordings = [HistoryItem(content: .recording(root.appending(path: "Recording.mp4")), date: now - 360)]
+        ])
+        recordings = HistoryFiles.Listing(items: [
+            HistoryItem(content: .recording(root.appending(path: "Recording.mp4")), date: now - 360)
+        ])
         clips = [
             HistoryClip(date: now - 120, app: L("Notes"), bundleID: "com.apple.Notes", payload: .text(L("Design notes for Friday"))),
             HistoryClip(date: now - 480, app: "Safari", bundleID: "com.apple.Safari", payload: .text("developer.apple.com/design"))

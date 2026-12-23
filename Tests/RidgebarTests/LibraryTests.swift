@@ -152,6 +152,69 @@ struct LibraryTests {
         #expect(off.screenshots.items.isEmpty)
     }
 
+    @Test func mediaRefreshHonorsInPlaceChangesAndKeepsOnlyNewestFiles() async throws {
+        let root = try temporaryFolder()
+        defer { try? files.removeItem(at: root) }
+        for i in 0..<90 {
+            let file = root.appending(path: "Screenshot \(i).png")
+            try Data([1]).write(to: file)
+            try files.setAttributes([.modificationDate: now + Double(i)], ofItemAtPath: file.path)
+        }
+        let scanner = HistoryFiles()
+        let initial = await scanner.scan(shots: root, movies: root, refresh: true)
+        #expect(initial.screenshots.items.map(\.date) == (30..<90).reversed().map { now + Double($0) })
+        let unchanged = await scanner.scan(shots: root, movies: root, refresh: false)
+        #expect(unchanged.screenshots === initial.screenshots)
+        #expect(unchanged.recordings === initial.recordings)
+        let file = root.appending(path: "Screenshot 0.png")
+        try files.setAttributes([.modificationDate: now + 100], ofItemAtPath: file.path)
+        let refreshed = await scanner.scan(shots: root, movies: root, refresh: true)
+        #expect(refreshed.screenshots.items.first?.date == now + 100)
+        #expect(refreshed.screenshots.items.count == 60)
+    }
+
+    @Test func replacingAFileWhilePreservingDateAndSizeInvalidatesItsPreview() async throws {
+        let root = try temporaryFolder()
+        defer { try? files.removeItem(at: root) }
+        let scanner = HistoryFiles()
+        let file = root.appending(path: "Screenshot demo.png")
+        func replace(_ byte: UInt8) async throws -> HistoryItem {
+            try Data([byte]).write(to: file, options: .atomic)
+            try files.setAttributes([.modificationDate: now], ofItemAtPath: file.path)
+            let listing = await scanner.scan(shots: root, movies: root, refresh: true)
+            return try #require(listing.screenshots.items.first)
+        }
+        var cache = HistoryPreviewCache()
+        let original = try await replace(1)
+        cache.insert(HistoryPreview(image: nil, detail: "original"), for: original)
+        let replacement = try await replace(2)
+        #expect(original.id == replacement.id && original.date == replacement.date)
+        #expect(cache.preview(for: replacement) == nil)
+        cache.retain([replacement])
+        #expect(cache.preview(for: original) == nil)
+    }
+
+    @Test func previewCacheIsBoundedAndDropsRemovedAndModifiedItems() {
+        var cache = HistoryPreviewCache(limit: 2)
+        func photo(_ name: String, _ date: Date) -> HistoryItem {
+            HistoryItem(content: .screenshot(URL(filePath: "/Demo/\(name).png")), date: date)
+        }
+        let first = photo("first", now)
+        let second = photo("second", now)
+        let third = photo("third", now)
+        let updated = photo("first", now + 30)
+        cache.insert(HistoryPreview(image: nil, detail: "first"), for: first)
+        cache.insert(HistoryPreview(image: nil, detail: "second"), for: second)
+        #expect(cache.preview(for: first)?.detail == "first")
+        #expect(cache.preview(for: updated) == nil)
+        cache.insert(HistoryPreview(image: nil, detail: "third"), for: third)
+        #expect(cache.preview(for: second) == nil)
+        #expect(cache.preview(for: third)?.detail == "third")
+        cache.retain([updated])
+        #expect(cache.preview(for: first) == nil)
+        #expect(cache.preview(for: third) == nil)
+    }
+
     @MainActor @Test func fileAndImageCopiesRoundTripInAPrivatePasteboard() throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }

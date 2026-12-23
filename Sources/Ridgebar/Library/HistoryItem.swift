@@ -58,8 +58,23 @@ struct HistoryItem: Identifiable, Sendable {
         case clip(HistoryClip)
     }
 
+    // A replacement may have the same path, size and modification date as its predecessor.
+    struct FileStamp: Hashable, Sendable {
+        let identifier: UInt64?
+        let attributesChanged: Date?
+        let size: Int?
+    }
+
+    struct Revision: Hashable, Sendable {
+        let id: String
+        let date: Date
+        let stamp: FileStamp?
+    }
+
     let content: Content
     let date: Date
+    var stamp: FileStamp? = nil
+    var revision: Revision { Revision(id: id, date: date, stamp: stamp) }
 
     var id: String {
         switch content {
