@@ -12,7 +12,7 @@ app=build/Ridgebar.app/Contents/MacOS/Ridgebar
 "$app" --demo
 ```
 
-The snapshots use sample values and local app icons. Check the three audio menus, Reduce Motion, the four landscapes, six-window density, percentages, reset alignment, search, settings and long labels. Check accessibility labels, keyboard focus, escape and both light and dark system appearances. The dashboard itself stays dark.
+The snapshots use sample values and local app icons. Check all four audio options and the separate device picker, Reduce Motion, the four landscapes, six-window density, percentages, reset alignment, search, settings and long labels. Check accessibility labels, keyboard focus, escape and both light and dark system appearances. The dashboard itself stays dark.
 
 ## Manual checks on a test Mac
 
@@ -20,9 +20,11 @@ The snapshots use sample values and local app icons. Check the three audio menus
 2. On a clean launch, confirm no subscriptions are connected and history sources are off. Test opt-in, permission denial, recovery and clearing. Copy disposable text, a file and an image. Take a screenshot to the selected folder and check search, filters, copy and reveal. Confirm that an existing clipboard is skipped when enabling.
 3. Check each provider with a test account. Compare the reset time and countdown. Check stale windows, disconnection, offline UI and a manual Gemini reset and both Antigravity windows. Compare available reset credits separately from countdowns. Confirm that read-only requests leave the credit balance intact. Deny Keychain permission and check that automatic retries pause. Do not attach real logs to issues.
 4. Open Resources, generate CPU and GPU load, then leave. Confirm that the process list stops sampling. Check an unavailable driver and a machine with readable GPU time.
-5. On a disposable desktop, test screen, area, window, cancellation, denied permission and stop from both controls. Confirm that the overlays are absent from the MP4, Finder selects the file and no player launches. Check silent, system audio and microphone settings. Deny microphone access and verify that capture is cancelled. Inspect audio track count, AAC format, timestamp alignment and duration without starting playback. Test interruption and quit during a save.
+5. On a disposable desktop, test screen, area, window, cancellation, denied permission and stop from both controls. Confirm that the overlays are absent from the MP4, Finder selects the file and no player launches. Check silent, system audio, microphone and both together, including a non-default USB input. Check all three audible choices in audio-only mode. Verify a voice note works without screen permission. Unplug the selected device and confirm the app never silently substitutes another one. Inspect one AAC track, no video for M4A, and both signals in mixed recordings using waveforms. Deny microphone access and verify that capture is cancelled. Inspect audio track count, AAC format, timestamp alignment and duration without starting playback. Test interruption and quit during a save.
 6. Verify all widget sizes in Edit Widgets and the deep links. Check changes after disconnecting an account. Test login and menu bar hiding on a separate account and restore settings after testing.
 7. For publication, inspect all staged filenames and content, run `git diff --cached --check` and confirm only sample data is visible in the preview images. Do not include signing identities or local application state.
+8. Test the sun button, slider, toggle, saved state, keyboard shortcuts and conflicting registrations. Try reconnecting a monitor, switching Spaces and full-screen apps, clicking through each shade and recording a disposable screen without the shade.
+9. On a disposable installation, check for updates, cancel, then confirm. Verify a signed newer build launches with settings intact. Test the current version, offline errors, signature rejection and rollback. Verify the app and widget carry the same build.
 
 ## Idle measurements
 

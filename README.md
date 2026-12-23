@@ -17,6 +17,10 @@
 
 Ridgebar runs as a standalone Mac app. Click the mountain in the menu bar to see uptime, CPU, GPU, available RAM, disk space and subscription resets. The landscape follows the Mac’s local clock. The screenshots here use sample data.
 
+## Install and update
+
+On Apple silicon with macOS 26+, [download Ridgebar.zip](https://github.com/Navipro70/Ridgebar/releases/latest/download/Ridgebar.zip), extract it and move Ridgebar.app to `~/Applications`. The app uses an ad hoc Apple signature and is not notarized. macOS may require approval or ask for permissions again. Open **••• → Check for updates…** to check GitHub, verify the release signature and install a newer build in place. Checks only run on request.
+
 ## Install from source
 
 Use macOS 26 or later and Xcode with Swift 6.3 and the macOS 26 SDK. The build targets the current Mac’s architecture. No third-party packages, account or API keys are required.
@@ -28,13 +32,15 @@ cd Ridgebar
 open "$HOME/Applications/Ridgebar.app"
 ```
 
-The script builds and verifies the app and its WidgetKit extension. Omit `--install` to keep the bundle under `build/`. Local builds use an ad hoc signature by default. You can set `SIGN_IDENTITY` to a local signing identity. Rebuilding with a different signature may require granting permissions again. This project ships source and has no notarized download yet.
+The script builds and verifies the app and its WidgetKit extension. Omit `--install` to keep the bundle under `build/`. Local builds use an ad hoc signature by default. You can set `SIGN_IDENTITY` to a local signing identity. Rebuilding with a different signature may require granting permissions again.
 
 ## First use
 
 - **[AI usage](docs/Usage.md)** — click Connect next to a provider. Claude reads the Claude Code cache or checks online if enabled. Codex reads local sessions or, if selected, checks the ChatGPT usage service. Pro and Pro Lite prefer the weekly limit. Gemini reads the Antigravity CLI’s Gemini model quotas or accepts manual entries for Gemini Apps. The plan label is editable. **Resets in** shows time remaining, such as **5d 7h**. Click it for local times. A separate ↺ count shows banked resets when reported. Choose Online for Claude or Codex to check credits directly.
 - **[Recents](docs/History.md)** — choose a screenshot folder and optionally turn on clipboard history. Search with ⌘F. Click to copy, or Control-click for file actions. The ••• menu can copy the latest screenshot or text even when it has left the three most recent rows.
-- **Record** — choose a screen, area or window. Select **No audio** (default), **System audio** or **Microphone** on the capture bar and click Start. Microphone permission is only requested for the last option. Allow screen recording in System Settings if prompted. Stop from the capture bar or the menu bar timer. Finder selects the completed H.264 MP4 with optional AAC audio in `~/Movies/Ridgebar`. The app caps the long edge at 1920 pixels and requests 30 fps. Automatic cleanup is off unless you opt to keep the latest 20 recordings.
+- **Record** — choose Screen, Area, Window or Audio only. Video starts silent. Audio notes default to Microphone. Choose System audio, Microphone or System + Mic, and select the input beside the source. Stop with the timer or Stop. Finder reveals the H.264 MP4 in `~/Movies/Ridgebar` or the AAC M4A in `~/Music/Ridgebar`. Both appear in Recents. The optional 20-file limit applies only to video.
+- **Sound** — one AAC track at 48 kHz, 160 kbps mono for the microphone or 256 kbps stereo for system and mixed audio. Voice notes only need microphone permission. ScreenCaptureKit needs screen and system audio access for system sound and video.
+- **Display shade** — click the sun in the header to adjust all displays. The switch remembers the last brightness. Enable shortcuts in Settings for ⌃⌥⌘S (toggle) and ⌃⌥⌘↑/↓ (brighter/darker).
 - **[Resources](docs/Resources.md)** — click the metrics strip for processes, CPU cores, GPU work, memory, swap and network rates. The GPU tab uses milliseconds per second to compare applications. Availability depends on the driver.
 - **Settings** — use ••• or right-click the menu bar icon to control launch at login, CPU text, the movable desktop panel and hiding other menu bar icons. With hiding enabled, ⌘-drag icons left of the arrow. Option-click the mountain to toggle them. If macOS changes the layout or another icon manager is active, turn hiding off.
 - **Widgets** — look for Ridgebar, Resources and AI usage in Edit Widgets. WidgetKit controls refresh timing. Registration and reading the local snapshot depend on signing and system policy. The desktop panel is available directly from the app.

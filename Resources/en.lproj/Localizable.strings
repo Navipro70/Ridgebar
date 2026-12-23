@@ -249,3 +249,8 @@
 "Install and restart" = "Install and restart";
 "Update failed" = "Update failed";
 "Updates require Apple silicon." = "Updates require Apple silicon.";
+"Recording saved" = "Recording saved";
+"Capture was interrupted or some audio is missing. Check the saved file." = "Capture was interrupted or some audio is missing. Check the saved file.";
+"Shade shortcuts" = "Shade shortcuts";
+"Shortcut already in use." = "Shortcut already in use.";
+"⌃⌥⌘S toggles shade. ⌃⌥⌘↑ / ↓ adjusts brightness." = "⌃⌥⌘S toggles shade. ⌃⌥⌘↑ / ↓ adjusts brightness.";

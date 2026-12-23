@@ -232,3 +232,41 @@ extension AppTests {
         #expect(DisplayShade.clamp(2) == 1)
     }
 }
+
+extension AppTests {
+    @Test func mixerWrapsAtHostTimeAndSkipsLongPauses() throws {
+        let mixer = AudioMixer()
+        var next: Int64 = 0
+        var count = 0
+        var ordered = true
+        func collect(_ sample: CMSampleBuffer) {
+            let time = sample.presentationTimeStamp.convertScale(48000, method: .default).value
+            if time < next { ordered = false }
+            next = time + Int64(sample.numSamples)
+            count += sample.numSamples
+        }
+        for base: Int64 in [9_876_543_210, 10_876_543_210] {
+            for i in 0..<90 {
+                let t = base + Int64(i * 1024)
+                try mixer.push(audioSample(2, at: t), microphone: false, write: collect)
+                if i < 50 { try mixer.push(audioSample(1, at: t), microphone: true, write: collect) }
+            }
+        }
+        try mixer.flush(write: collect)
+        #expect(ordered)
+        #expect(count == 180 * 1024)
+    }
+
+    @Test func cannotPublishEmptyVoiceNotes() async throws {
+        let url = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString + ".m4a")
+        defer { try? FileManager.default.removeItem(at: url) }
+        #expect(throws: (any Error).self) {
+            try MovieSink(url: url, width: 0, height: 0, fps: 30, source: .silent, audioOnly: true)
+        }
+        let writer = try MovieSink(url: url, width: 0, height: 0, fps: 30, source: .microphone, audioOnly: true)
+        let saved = await withCheckedContinuation { result in
+            writer.finish(at: .invalid) { result.resume(returning: $0) }
+        }
+        #expect(!saved)
+    }
+}

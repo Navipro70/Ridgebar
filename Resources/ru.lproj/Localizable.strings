@@ -249,3 +249,8 @@
 "Install and restart" = "Установить и перезапустить";
 "Update failed" = "Не удалось обновить Ridgebar";
 "Updates require Apple silicon." = "Готовые сборки доступны для Mac с чипом Apple.";
+"Recording saved" = "Запись сохранена";
+"Capture was interrupted or some audio is missing. Check the saved file." = "Запись прервалась или часть звука отсутствует. Проверьте сохранённый файл.";
+"Shade shortcuts" = "Клавиши затемнения";
+"Shortcut already in use." = "Сочетание клавиш уже занято.";
+"⌃⌥⌘S toggles shade. ⌃⌥⌘↑ / ↓ adjusts brightness." = "⌃⌥⌘S вкл./выкл. затемнение. ⌃⌥⌘↑ / ↓ меняют яркость.";

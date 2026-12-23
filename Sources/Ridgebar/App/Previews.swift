@@ -22,7 +22,7 @@ import SwiftUI
         for source in RecordingAudio.allCases {
             model.recorder.audio = source
             try render(
-                CaptureBar(recorder: model.recorder).ready
+                CaptureBar(recorder: model.recorder, previewMode: source.usesMic ? .audio : .screen).ready
                     .background(Capsule().fill(Color(white: 0.11))).environment(\.colorScheme, .dark),
                 name: "audio-" + source.rawValue, in: directory)
         }
