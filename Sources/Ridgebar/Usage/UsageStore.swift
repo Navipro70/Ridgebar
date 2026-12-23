@@ -20,24 +20,41 @@ final class UsageStore {
     @ObservationIgnored private var lastAttempt: [UsageProvider: Date] = [:]
     @ObservationIgnored private var running = false
 
-    init(demo: Bool, defaults: UserDefaults = .standard, now: @escaping Clock = Date.init,
-         read: @escaping Reader = UsageReader.read) {
+    init(
+        demo: Bool, defaults: UserDefaults = .standard, now: @escaping Clock = Date.init,
+        read: @escaping Reader = UsageReader.read
+    ) {
         self.demo = demo
         self.defaults = defaults
         self.now = now
         self.read = read
         if demo {
             let date = now()
-            connections = UsageConnections(claude: "Max", codex: .sessions, gemini: GeminiUsage())
-            readings[.claude] = UsageReading(limits: [
-                UsageLimit(provider: "Claude", plan: "Max", period: "5h", used: 87, reset: date.addingTimeInterval(42 * 60)),
-                UsageLimit(provider: "Claude", plan: "Max", period: "7d", used: 43, reset: date.addingTimeInterval(80 * 3600))
-            ], fetched: date)
-            readings[.codex] = UsageReading(limits: [
-                UsageLimit(provider: "Codex", plan: "Pro", period: "7d", used: 26, reset: date.addingTimeInterval(122 * 3600))
-            ], fetched: date)
+            connections = UsageConnections(claude: "Max", codex: .sessions, gemini: GeminiUsage(automatic: true))
+            readings[.claude] = UsageReading(
+                limits: [
+                    UsageLimit(
+                        provider: "Claude", plan: "Max", period: "5h", used: 87,
+                        reset: date.addingTimeInterval(42 * 60)),
+                    UsageLimit(
+                        provider: "Claude", plan: "Max", period: "7d", used: 43,
+                        reset: date.addingTimeInterval(80 * 3600)),
+                ], fetched: date)
+            readings[.claude]?.credits = [.init(count: 1, ready: 1, expires: date + 2 * 86400, scope: "5h + 7d")]
+            readings[.gemini] = UsageReading(
+                limits: [
+                    UsageLimit(provider: "Gemini", plan: "Google AI", period: "5h", used: 12, reset: date + 8600),
+                    UsageLimit(provider: "Gemini", plan: "Google AI", period: "7d", used: 9, reset: date + 457500),
+                ], fetched: date)
+            readings[.codex] = UsageReading(
+                limits: [
+                    UsageLimit(
+                        provider: "Codex", plan: "Pro", period: "7d", used: 26,
+                        reset: date.addingTimeInterval(122 * 3600))
+                ], fetched: date)
         } else if let data = defaults.data(forKey: Self.key),
-                  let saved = try? JSONDecoder().decode(UsageConnections.self, from: data) {
+            let saved = try? JSONDecoder().decode(UsageConnections.self, from: data)
+        {
             connections = saved
         }
         publish()
@@ -45,6 +62,10 @@ final class UsageStore {
 
     var isRefreshing: Bool { !requests.isEmpty }
     func isConnected(_ provider: UsageProvider) -> Bool { connections.contains(provider) }
+
+    func credits(_ provider: UsageProvider, at date: Date) -> [ResetCredit] {
+        readings[provider]?.credits.filter { $0.active(at: date) } ?? []
+    }
 
     func start() {
         guard !demo, !running else { return }
@@ -60,9 +81,10 @@ final class UsageStore {
         requests.removeAll()
     }
 
-    func connectClaude(plan: String) {
+    func connectClaude(plan: String, online: Bool = false) {
         guard !demo, UsageConnections.claudePlans.contains(plan) else { return }
         connections.claude = plan
+        connections.claudeOnline = online ? true : nil
         changed(.claude)
     }
 
@@ -81,7 +103,9 @@ final class UsageStore {
     func disconnect(_ provider: UsageProvider) {
         guard !demo else { return }
         switch provider {
-        case .claude: connections.claude = nil
+        case .claude:
+            connections.claude = nil
+            connections.claudeOnline = nil
         case .codex: connections.codex = nil
         case .gemini: connections.gemini = nil
         }
@@ -104,9 +128,11 @@ final class UsageStore {
     private func refresh(olderThan age: TimeInterval) {
         guard running else { return }
         let date = now()
-        for provider in [UsageProvider.claude, .codex] {
+        for provider in UsageProvider.allCases {
             let interval = date.timeIntervalSince(lastAttempt[provider] ?? .distantPast)
             if issues[provider] == .rateLimited, interval < 300 { continue }
+            // Only a deliberate refresh should repeat a denied Keychain request.
+            if issues[provider] == .claudeAccess, age > 0 { continue }
             if interval >= age { request(provider) }
         }
         publish()
@@ -118,11 +144,13 @@ final class UsageStore {
         switch provider {
         case .claude:
             guard let plan = connections.claude else { return }
-            source = .claude(plan: plan)
+            source = connections.claudeOnline == true ? .claudeOnline(plan: plan) : .claude(plan: plan)
         case .codex:
             guard let mode = connections.codex else { return }
             source = .codex(mode)
-        case .gemini: return
+        case .gemini:
+            guard let gemini = connections.gemini, gemini.automatic == true else { return }
+            source = .antigravity(plan: gemini.plan)
         }
         lastAttempt[provider] = now()
         requests[provider] = Task(priority: .utility) { [weak self, read] in
@@ -133,7 +161,11 @@ final class UsageStore {
                 issues[provider] = nil
             } catch {
                 guard let self, !Task.isCancelled else { return }
-                issues[provider] = error as? UsageError ?? .unavailable
+                let issue = error as? UsageError ?? .unavailable
+                issues[provider] = issue
+                // A failed refresh must not advertise potentially spent credits.
+                readings[provider]?.credits = []
+                if issue == .signIn || issue == .claudeAccess { readings[provider] = nil }
             }
             self?.requests[provider] = nil
             self?.publish()
@@ -145,17 +177,19 @@ final class UsageStore {
     private func publish() {
         let date = now()
         var rows: [UsageLimit] = []
-        for provider in [UsageProvider.claude, .codex] {
+        for provider in UsageProvider.allCases {
             guard let reading = readings[provider] else { continue }
             let current = reading.limits.filter { $0.isCurrent(at: date) }
             if current.isEmpty, issues[provider] == nil { issues[provider] = .expired }
             rows.append(contentsOf: current)
         }
-        rows.append(contentsOf: connections.gemini?.limits(at: date) ?? [])
+        if let gemini = connections.gemini, gemini.automatic != true {
+            rows.append(contentsOf: gemini.limits(at: date))
+        }
         if rows != limits { limits = rows }
         guard running else { return }
         wakeup?.cancel()
-        let nextPoll = lastAttempt.values.min()?.addingTimeInterval(300)
+        let nextPoll = lastAttempt.filter { issues[$0.key] != .claudeAccess }.values.min()?.addingTimeInterval(300)
         let nextReset = rows.compactMap(\.reset).min()
         guard let next = [nextPoll, nextReset].compactMap({ $0 }).min() else { return }
         let delay = max(1, next.timeIntervalSince(date))

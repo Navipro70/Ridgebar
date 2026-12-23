@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct Metrics: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let store: ResourceStore
     let tint: Color
     var body: some View {
@@ -38,6 +39,8 @@ struct Metrics: View {
             }
             HStack(alignment: .firstTextBaseline, spacing: unit == "%" ? 1 : 3) {
                 Text(value?.formatted(.number.precision(.fractionLength(digits))) ?? "—")
+                    .contentTransition(.numericText(value:value ?? 0))
+                    .animation(reduceMotion ? nil : .smooth(duration:0.25),value:value)
                     .font(.system(size: 18, weight: .semibold, design: .rounded))
                 if value != nil {
                     Text(unit).font(.system(size: 12.5, weight: .medium)).foregroundStyle(text.opacity(0.88))

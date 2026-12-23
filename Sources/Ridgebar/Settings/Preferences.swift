@@ -6,7 +6,7 @@ struct Preferences: View {
     @ObservedObject var icons: HiddenItemsController
     let close: () -> Void
     @State private var login = SMAppService.mainApp.status
-    @AppStorage("showCountdown") private var countdown = false
+    @AppStorage("showCountdown") private var countdown = true
     @AppStorage("showCPU") private var showCPU = true
     @AppStorage("trimRecordings") private var trimRecordings = false
 

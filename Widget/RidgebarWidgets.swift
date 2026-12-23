@@ -17,7 +17,9 @@ struct SummaryProvider: TimelineProvider {
     func getSnapshot(in context: Context, completion: @escaping (SummaryEntry) -> Void) { completion(read()) }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<SummaryEntry>) -> Void) {
-        completion(Timeline(entries: [read()], policy: .after(.now.addingTimeInterval(900))))
+        let first = read()
+        let entries = (0..<15).map { SummaryEntry(date:first.date + Double($0 * 60),snapshot:first.snapshot) }
+        completion(Timeline(entries: entries, policy: .after(first.date.addingTimeInterval(900))))
     }
 }
 
@@ -93,7 +95,7 @@ struct SummaryContent: View {
                             Spacer()
                             if let percent = limit.percent { Text("\(Int(percent.rounded()))%").bold() }
                             if family != .systemSmall, let date = limit.reset {
-                                Text(date, style: .relative).foregroundStyle(soft)
+                                Text(ClockLabel.reset(date,now:entry.date,countdown:true)).foregroundStyle(soft)
                             }
                         }.font(.caption)
                     }

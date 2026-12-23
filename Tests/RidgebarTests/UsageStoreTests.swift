@@ -68,9 +68,9 @@ struct UsageStoreTests {
         store.refreshIfStale()
         store.disconnect(.codex)
         store.connectClaude(plan: "Pro")
-        #expect(store.limits.map(\.plan) == ["Max", "Max", "Pro", "Google AI"])
-        #expect(store.limits.map(\.period) == ["5h", "7d", "7d", ""])
-        #expect(store.limits.map(\.used) == [87, 43, 26, nil])
+        #expect(store.limits.map(\.plan) == ["Max", "Max", "Pro", "Google AI", "Google AI"])
+        #expect(store.limits.map(\.period) == ["5h", "7d", "7d", "5h", "7d"])
+        #expect(store.limits.map(\.used) == [87, 43, 26, 12, 9])
         #expect(await probe.sources.isEmpty)
         let restored = UsageStore(demo: false, defaults: defaults, read: probe.read)
         #expect(restored.connections == UsageConnections(codex: .online))
@@ -119,6 +119,25 @@ struct UsageStoreTests {
         #expect(store.limits == [UsageLimit(provider: "Gemini", plan: "Pro", period: "", used: nil, reset: nil)])
         #expect(await probe.sources.isEmpty)
         store.disconnect(.gemini)
+        #expect(store.limits.isEmpty)
+    }
+
+    @Test func onlineSourcesRequireExplicitSelection() async {
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let probe = UsageProbe()
+        let store = UsageStore(demo:false, defaults:defaults,read:probe.read)
+        store.start()
+        defer { store.stop() }
+        store.connectGemini(GeminiUsage(plan:"Ultra",automatic:true))
+        await settle(store)
+        store.connectClaude(plan:"Max",online:true)
+        await settle(store)
+        #expect(await probe.sources == [.antigravity(plan:"Ultra"), .claudeOnline(plan:"Max")])
+        store.disconnect(.gemini)
+        store.disconnect(.claude)
+        store.refresh()
+        await settle(store)
+        #expect(await probe.sources.count == 2)
         #expect(store.limits.isEmpty)
     }
 

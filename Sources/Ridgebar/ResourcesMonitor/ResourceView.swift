@@ -23,6 +23,7 @@ enum ResourceTab: CaseIterable {
 struct ResourceView: View {
     let store: ResourceStore
     let close: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var selected: ResourceTab
 
     init(store: ResourceStore, selected: ResourceTab = .gpu, close: @escaping () -> Void) {
@@ -80,7 +81,7 @@ struct ResourceView: View {
         HStack(spacing: 6) {
             ForEach(ResourceTab.allCases, id: \.self) { tab in
                 let active = tab == selected
-                Button { selected = tab } label: {
+                Button { withAnimation(reduceMotion ? nil : .snappy(duration: 0.22)) { selected = tab } } label: {
                     HStack(spacing: 4) {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(tab.label).foregroundStyle(active ? tab.tint : soft)

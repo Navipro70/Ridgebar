@@ -55,6 +55,7 @@ struct LimitsTable: View {
     @Binding var countdown: Bool
     let open: (UsageProvider?) -> Void
 
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private var count: Int {
         UsageProvider.allCases.reduce(0) { result, provider in
             result + max(1, store.limits.filter { $0.provider == provider.rawValue }.count)
@@ -94,7 +95,10 @@ struct LimitsTable: View {
     }
 
     private func line(_ provider: UsageProvider, _ limit: UsageLimit?, first: Bool) -> some View {
-        Button {
+        let credits = store.credits(provider, at: now)
+        let total = credits.reduce(0) { $0 + $1.count }
+        let hasTwo = store.limits.filter { $0.provider == provider.rawValue }.count > 1
+        return Button {
             open(provider)
         } label: {
             HStack(spacing: 0) {
@@ -102,10 +106,21 @@ struct LimitsTable: View {
                     if first {
                         ProviderMark(provider: provider).frame(width: 21, height: 21)
                         Text(provider.rawValue).fontWeight(.medium)
-                        Text(limit?.plan ?? (provider == .gemini ? "Google AI" : ""))
-                            .font(.system(size: 12)).foregroundStyle(soft)
+                        if total == 0 || hasTwo {
+                            Text(limit?.plan ?? (provider == .gemini ? "Google AI" : ""))
+                                .font(.system(size: 12)).foregroundStyle(soft)
+                        }
                     }
-                }.frame(width: limit?.used == nil ? 185 : 128, alignment: .leading)
+                    if total > 0 && (hasTwo ? !first : first) {
+                        Label(
+                            first ? String(total) : L("Resets ×%d", total), systemImage: "arrow.counterclockwise"
+                        )
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(credits.contains { $0.ready > 0 } ? tint : soft)
+                        .padding(.leading, first ? 0 : 27)
+                        .help(L("Banked resets"))
+                    }
+                }.padding(.trailing, 7).frame(width: limit?.used == nil ? 185 : 136, alignment: .leading)
                 if let limit, let used = limit.used {
                     Text(L(limit.period)).foregroundStyle(soft).frame(width: 29, alignment: .leading)
                     UsageMeter(
@@ -114,12 +129,15 @@ struct LimitsTable: View {
                     Spacer(minLength: 1)
                     Text("\(Int(used.rounded()))%").fontWeight(.medium)
                     Text(ClockLabel.reset(limit.reset, now: now, countdown: countdown))
+                        .contentTransition(.numericText(countsDown: true))
+                        .animation(reduceMotion ? nil : .smooth(duration: 0.22), value: countdown)
                         .foregroundStyle(soft).frame(width: 92, alignment: .trailing)
+                        .help(limit.reset?.formatted() ?? "—")
                 } else {
                     Spacer()
                     Text(
                         store.isConnected(provider)
-                            ? (provider == .gemini
+                            ? (provider == .gemini && store.connections.gemini?.automatic != true
                                 ? L("View plan") : store.isRefreshing ? L("Loading…") : L("Check source"))
                             : L("Connect")
                     )

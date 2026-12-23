@@ -171,7 +171,7 @@ struct WindowChooserView: View {
             }
 
             HStack(spacing: 10) {
-                Text(L("Double-click a window to start right away")).font(.system(size: 11)).foregroundStyle(
+                Text(L("Choose a window, then select audio and start")).font(.system(size: 11)).foregroundStyle(
                     Color.secondary)
                 Spacer()
                 Button(L("Cancel"), action: onCancel).keyboardShortcut(.cancelAction)
@@ -180,7 +180,7 @@ struct WindowChooserView: View {
                 } label: {
                     HStack(spacing: 6) {
                         Circle().fill(.white).frame(width: 8, height: 8)
-                        Text(L("Start recording")).font(.system(size: 13, weight: .semibold))
+                        Text(L("Continue")).font(.system(size: 13, weight: .semibold))
                     }
                     .foregroundStyle(.white)
                     .padding(.horizontal, 14).padding(.vertical, 7)

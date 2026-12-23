@@ -1,6 +1,6 @@
 import SwiftUI
 
-enum Destination: Equatable {
+enum Destination: Hashable {
     case home, usage, resources, history, search, settings
     case connect(UsageProvider)
 }
@@ -51,20 +51,31 @@ final class Dashboard {
 
 struct DashboardView: View {
     let model: Dashboard
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private func back() { model.destination = .home }
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 24, style: .continuous)
-        Group {
-            switch model.destination {
-            case .home: Overview(model: model)
-            case .history, .search:
-                HistoryView(store: model.history, search: model.destination == .search, close: back)
-            case .resources: ResourceView(store: model.resources, close: back)
-            case .connect(let provider): UsageSetupPage(store: model.usage, provider: provider, close: back)
-            case .usage: UsageView(store: model.usage, close: back)
-            case .settings: Preferences(model: model, icons: model.icons, close: back)
+        ZStack {
+            Group {
+                switch model.destination {
+                case .home: Overview(model: model)
+                case .history, .search:
+                    HistoryView(store: model.history, search: model.destination == .search, close: back)
+                case .resources: ResourceView(store: model.resources, close: back)
+                case .connect(let provider): UsageSetupPage(store: model.usage, provider: provider, close: back)
+                case .usage: UsageView(store: model.usage, close: back)
+                case .settings: Preferences(model: model, icons: model.icons, close: back)
+                }
             }
+            .id(model.destination)
+            .transition(
+                reduceMotion
+                    ? .identity
+                    : .opacity.combined(
+                        with:
+                            .offset(x: model.destination == .home ? -14 : 22)))
         }
+        .animation(reduceMotion ? nil : .smooth(duration: 0.23), value: model.destination)
         .frame(width: 416, height: 538)
         .background(base).foregroundStyle(text)
         .clipShape(shape).overlay(shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.7))
@@ -74,7 +85,8 @@ struct DashboardView: View {
 
 struct Overview: View {
     let model: Dashboard
-    @AppStorage("showCountdown") private var countdown = false
+    @AppStorage("showCountdown") private var countdown = true
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     var landscape: Landscape { model.previewSky ?? .current }
 
     var body: some View {
@@ -90,9 +102,11 @@ struct Overview: View {
                     provider in
                     if let provider, !model.demo,
                         !model.usage.isConnected(provider)
-                            || (provider == .gemini && !model.usage.limits.contains {
-                                $0.provider == provider.rawValue && $0.used != nil
-                            }) {
+                            || (provider == .gemini && model.usage.connections.gemini?.automatic != true
+                                && !model.usage.limits.contains {
+                                    $0.provider == provider.rawValue && $0.used != nil
+                                })
+                    {
                         model.destination = .connect(provider)
                     } else {
                         model.destination = .usage
@@ -101,13 +115,15 @@ struct Overview: View {
                 toolbar.frame(height: 52)
                 RecentRows(store: model.history).frame(height: 138)
                 Spacer(minLength: 0)
-            }.font(.system(size: 13)).buttonStyle(.plain)
+            }.font(.system(size: 13)).buttonStyle(DashboardButtonStyle())
         }
     }
 
     private var header: some View {
         ZStack(alignment: .topLeading) {
-            Horizon(landscape: landscape)
+            ZStack {
+                Horizon(landscape: landscape).id(landscape).transition(.opacity)
+            }.animation(reduceMotion ? nil : .easeInOut(duration: 1.2), value: landscape)
             VStack(alignment: .leading, spacing: 4) {
                 Text(L("System uptime")).fontWeight(.medium)
                 Text(ClockLabel.duration(model.demo ? 44460 : ProcessInfo.processInfo.systemUptime))
@@ -189,4 +205,14 @@ struct Overview: View {
 
 extension Landscape {
     var accent: Color { [ink(0xFFCA91), ink(0xA6D4FF), ink(0x8DE4D6), ink(0xADDFFF)][rawValue] }
+}
+
+private struct DashboardButtonStyle: ButtonStyle {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .opacity(configuration.isPressed ? 0.72 : 1)
+            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.98 : 1)
+            .animation(reduceMotion ? nil : .snappy(duration: 0.16), value: configuration.isPressed)
+    }
 }

@@ -57,7 +57,15 @@ enum CodexUsageService {
         defer { session.invalidateAndCancel() }
         let (data, response) = try await session.data(for: request)
         switch (response as? HTTPURLResponse)?.statusCode {
-        case 200: return try UsageDecoder.codexOnline(data, fetched: .now)
+        case 200:
+            var result = try UsageDecoder.codexOnline(data, fetched: .now)
+            try Task.checkCancellation()
+            var creditRequest = request
+            creditRequest.url = URL(string: "https://chatgpt.com/backend-api/wham/rate-limit-reset-credits")
+            let details = try? await session.data(for: creditRequest)
+            let success = (details?.1 as? HTTPURLResponse)?.statusCode == 200
+            result.credits = ResetCredits.codex(data,details:success ? details?.0 : nil,now:result.fetched)
+            return result
         case 401, 403: throw UsageError.signIn
         case 429: throw UsageError.rateLimited
         default: throw UsageError.unavailable

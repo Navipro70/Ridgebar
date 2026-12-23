@@ -8,9 +8,10 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     private var sink: MovieSink?
     let url: URL
 
-    init(url: URL, configuration: SCStreamConfiguration) throws {
+    init(url: URL, configuration: SCStreamConfiguration, audio: RecordingAudio) throws {
         self.url = url
-        sink = try MovieSink(url: url, width: configuration.width, height: configuration.height, fps: 30)
+        sink = try MovieSink(
+            url: url, width: configuration.width, height: configuration.height, fps: 30, source: audio)
     }
     func finish(at end: CMTime) async -> Bool {
         await withCheckedContinuation { result in
@@ -26,6 +27,10 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     }
 
     func stream(_ stream: SCStream, didOutputSampleBuffer sb: CMSampleBuffer, of type: SCStreamOutputType) {
+        if type == .audio || type == .microphone {
+            if sb.isValid && sb.dataReadiness == .ready { sink?.appendAudio(sb) }
+            return
+        }
         // only frames with new pixels; idle frames carry no image
         guard type == .screen, sb.isValid,
             let info =
@@ -41,6 +46,7 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
 @MainActor final class Recorder: NSObject, ObservableObject, SCStreamDelegate {
     enum Phase { case idle, picking, ready, starting, recording, stopping }
     @Published private(set) var phase: Phase = .idle { didSet { onChange?() } }
+    @Published var audio: RecordingAudio = .silent
     @Published private(set) var target: CaptureTarget?
     static let folder = URL.moviesDirectory.appending(path: "Ridgebar", directoryHint: .isDirectory)
     static let maxSide: CGFloat = 1920
@@ -60,6 +66,7 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     /// opens the capture bar in `mode`; Area and Window ask for the area or window first
     func prepare(_ mode: CaptureMode, screen: NSScreen) {
         guard phase == .idle else { return }
+        audio = .silent
         pick(mode, screen: screen, fallback: nil)
     }
 
@@ -90,11 +97,9 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
             }
         case .window:
             hideOverlays()
-            // like sharing a window in a call: a list of windows with previews, then Start recording
             WindowChooser.show(onError: { [weak self] in self?.fail($0) }) { [weak self] item in
                 if let item {
                     self?.setReady(.window(item.id, item.frame))
-                    self?.start()
                 } else {
                     back()
                 }
@@ -145,6 +150,18 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
         }
     }
     private func begin(_ target: CaptureTarget) async throws {
+        if audio == .microphone {
+            guard await AVCaptureDevice.requestAccess(for: .audio),
+                AVCaptureDevice.default(for: .audio) != nil
+            else {
+                throw NSError(
+                    domain: "Ridgebar", code: 5,
+                    userInfo: [
+                        NSLocalizedDescriptionKey:
+                            L("Check microphone access in System Settings or select another audio source.")
+                    ])
+            }
+        }
         try? await Task.sleep(nanoseconds: 120_000_000)  // let the bar redraw before the first frame
         let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
         let cfg = SCStreamConfiguration()
@@ -194,6 +211,7 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
         cfg.colorSpaceName = CGColorSpace.sRGB
         cfg.showsCursor = true
         cfg.queueDepth = 6
+        let audioOutput = audio.configure(cfg)
 
         try FileManager.default.createDirectory(at: Self.folder, withIntermediateDirectories: true)
         let f = DateFormatter()
@@ -201,10 +219,13 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
         f.dateFormat = "yyyy-MM-dd 'at' HH.mm.ss"
 
         let name = ".Screen Recording \(f.string(from: Date()))-\(UUID().uuidString.prefix(6)).mp4"
-        let output = try FrameWriter(url: Self.folder.appending(path: name), configuration: cfg)
+        let output = try FrameWriter(url: Self.folder.appending(path: name), configuration: cfg, audio: audio)
         let session = SCStream(filter: filter, configuration: cfg, delegate: self)
         do {
             try session.addStreamOutput(output, type: .screen, sampleHandlerQueue: output.queue)
+            if let audioOutput {
+                try session.addStreamOutput(output, type: audioOutput, sampleHandlerQueue: output.queue)
+            }
             stream = session
             writer = output
             try await session.startCapture()
@@ -277,7 +298,7 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
     }
 
     private var barSize: NSSize {
-        phase == .recording ? NSSize(width: 236, height: 48) : NSSize(width: 440, height: 48)
+        phase == .recording ? NSSize(width: 236, height: 48) : NSSize(width: 606, height: 48)
     }
 
     private func showBar(on screen: NSScreen) {
@@ -312,7 +333,7 @@ private final class FrameWriter: NSObject, SCStreamOutput, @unchecked Sendable {
         let f = b.frame
         b.setFrame(
             NSRect(x: f.midX - size.width / 2, y: f.maxY - size.height, width: size.width, height: size.height),
-            display: true, animate: true)
+            display: true, animate: !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion)
     }
 
     private func showFrame(_ rect: CGRect, dashed: Bool) {

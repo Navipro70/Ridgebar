@@ -1,4 +1,5 @@
 import AVFoundation
+import ScreenCaptureKit
 import Testing
 
 @testable import Ridgebar
@@ -22,13 +23,50 @@ struct AppTests {
         #expect(ClockLabel.reset(now + 86_400, now: now, countdown: true) == L("%dd %dh", 1, 0))
     }
 
-    @Test func syntheticMovieFinalizesBeforeDiscovery() async throws {
+    @Test func audioConfigurationDoesNotCollectUnselectedSources() {
+        let config = SCStreamConfiguration()
+        #expect(RecordingAudio.microphone.configure(config) == .microphone)
+        #expect(config.captureMicrophone && !config.capturesAudio)
+        #expect(RecordingAudio.system.configure(config) == .audio)
+        #expect(!config.captureMicrophone && config.capturesAudio)
+        #expect(RecordingAudio.silent.configure(config) == nil)
+        #expect(!config.captureMicrophone && !config.capturesAudio)
+    }
+
+    private func audioSample(_ channels: AVAudioChannelCount, at offset: Int64) throws -> CMSampleBuffer {
+        let format = try #require(AVAudioFormat(standardFormatWithSampleRate: 48000, channels: channels))
+        let pcm = try #require(AVAudioPCMBuffer(pcmFormat: format, frameCapacity: 1024))
+        pcm.frameLength = 1024
+        let samples = try #require(pcm.floatChannelData)
+        for channel in 0..<Int(channels) {
+            for frame in 0..<1024 { samples[channel][frame] = sin(Float(frame) * 0.1) * 0.01 }
+        }
+        var timing = CMSampleTimingInfo(
+            duration: CMTime(value: 1, timescale: 48000),
+            presentationTimeStamp: CMTime(value: offset, timescale: 48000), decodeTimeStamp: .invalid)
+        var sample: CMSampleBuffer?
+        let status = CMSampleBufferCreate(
+            allocator: nil, dataBuffer: nil, dataReady: false, makeDataReadyCallback: nil,
+            refcon: nil, formatDescription: format.formatDescription, sampleCount: 1024, sampleTimingEntryCount: 1,
+            sampleTimingArray: &timing, sampleSizeEntryCount: 0, sampleSizeArray: nil, sampleBufferOut: &sample)
+        #expect(status == noErr)
+        let result = try #require(sample)
+        let copied = CMSampleBufferSetDataBufferFromAudioBufferList(
+            result, blockBufferAllocator: nil,
+            blockBufferMemoryAllocator: nil, flags: 0, bufferList: pcm.audioBufferList)
+        #expect(copied == noErr)
+        #expect(CMSampleBufferSetDataReady(result) == noErr)
+        return result
+    }
+
+    @Test(arguments: RecordingAudio.allCases)
+    func syntheticMovieFinalizesBeforeDiscovery(source: RecordingAudio) async throws {
         let directory = FileManager.default.temporaryDirectory.appending(
             path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: directory) }
         let url = directory.appending(path: ".Screen Recording 2026-01-01 at 12.30.00-ABC123.mp4")
-        let writer = try MovieSink(url: url, width: 128, height: 128, fps: 30)
+        let writer = try MovieSink(url: url, width: 128, height: 128, fps: 30, source: source)
         let history = HistoryFiles()
         let initial = await history.scan(shots: nil, movies: directory, refresh: true)
         #expect(initial.recordings.items.isEmpty)
@@ -46,6 +84,7 @@ struct AppTests {
                 presentationTimeStamp: CMTime(value: Int64(i), timescale: 30), decodeTimeStamp: .invalid)
             let frame = try CMSampleBuffer(imageBuffer: image, formatDescription: format, sampleTiming: time)
             writer.append(frame)
+            writer.appendAudio(try audioSample(source == .system ? 2 : 1, at: Int64(i) * 1024))
         }
         let done = await withCheckedContinuation { result in
             writer.finish(at: CMTime(value: 30, timescale: 30)) { result.resume(returning: $0) }
@@ -55,6 +94,14 @@ struct AppTests {
         let asset = AVURLAsset(url: final)
         let tracks = try await asset.loadTracks(withMediaType: .video)
         #expect(tracks.count == 1)
+        let audio = try await asset.loadTracks(withMediaType: .audio)
+        #expect(audio.count == (source == .silent ? 0 : 1))
+        if let track = audio.first {
+            let time = try await track.load(.timeRange)
+            #expect(time.duration.seconds > 0)
+            let formats = try await track.load(.formatDescriptions)
+            #expect(formats.first?.mediaSubType.rawValue == kAudioFormatMPEG4AAC)
+        }
         let duration = try await asset.load(.duration)
         #expect(duration.seconds > 0)
         let visible = await history.scan(shots: nil, movies: directory, refresh: true)

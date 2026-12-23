@@ -44,7 +44,21 @@ enum UsageDecoder {
         guard let cache = try? decoder().decode(ClaudeConfig.self, from: data).cachedUsageUtilization,
               cache.fetchedAtMs > 0, cache.fetchedAtMs / 1000 < Date.distantFuture.timeIntervalSince1970
         else { throw UsageError.claudeCache }
-        let quotas = cache.utilization
+        let fetched = Date(timeIntervalSince1970: cache.fetchedAtMs / 1000)
+        let envelope = ResetCredits.object(data)["cachedUsageUtilization"] as? ResetCredits.Object
+        let usage = envelope?["utilization"] as? ResetCredits.Object ?? [:]
+        return try claudeReading(cache.utilization, plan: plan, fetched: fetched,
+                                 credits: ResetCredits.claude(usage, now: fetched))
+    }
+
+    static func claudeOnline(_ data: Data, plan: String, now: Date) throws -> UsageReading {
+        let quotas = try decoder().decode(ClaudeConfig.Quotas.self, from: data)
+        return try claudeReading(quotas, plan: plan, fetched: now,
+                                 credits: ResetCredits.claude(ResetCredits.object(data), now: now))
+    }
+
+    private static func claudeReading(_ quotas: ClaudeConfig.Quotas, plan: String, fetched: Date,
+                                      credits: [ResetCredit]) throws -> UsageReading {
         let label = UsageConnections.claudePlans.contains(plan) ? plan : ""
         func limit(_ period: String, kind: String, window: ClaudeConfig.Window?) -> UsageLimit? {
             let aggregate = quotas.limits?.first { $0.kind == kind }
@@ -57,7 +71,7 @@ enum UsageDecoder {
             limit("7d", kind: "weekly_all", window: quotas.sevenDay ?? quotas.sevenDayOauthApps)
         ].compactMap { $0 }
         guard !limits.isEmpty else { throw UsageError.claudeCache }
-        return UsageReading(limits: limits, fetched: Date(timeIntervalSince1970: cache.fetchedAtMs / 1000))
+        return UsageReading(limits: limits, fetched: fetched, credits: credits)
     }
 
     // The local log uses window_minutes + resets_at, the usage service

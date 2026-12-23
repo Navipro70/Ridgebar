@@ -2,6 +2,8 @@ import Foundation
 
 enum UsageSource: Equatable, Sendable {
     case claude(plan: String)
+    case antigravity(plan: String)
+    case claudeOnline(plan: String)
     case codex(UsageConnections.Codex)
 }
 
@@ -20,6 +22,8 @@ enum UsageReader {
             return URL(filePath: path, directoryHint: .isDirectory)
         }
         switch source {
+        case .antigravity(let plan): return try await AntigravityUsage.read(plan:plan,home:home)
+        case .claudeOnline(let plan): return try await ClaudeUsageService.fetch(plan:plan)
         case .claude(let plan):
             let config = directory("CLAUDE_CONFIG_DIR", fallback: home).appending(path: ".claude.json")
             guard let data = try? readFile(config, maximum: 16 * 1024 * 1024) else { throw UsageError.claudeCache }

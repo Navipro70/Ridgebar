@@ -31,3 +31,37 @@ enum CaptureTarget {
         }
     }
 }
+
+enum RecordingAudio: String, CaseIterable {
+    case silent, system, microphone
+
+    var title: String {
+        switch self {
+        case .silent: L("No audio")
+        case .system: L("System audio")
+        case .microphone: L("Microphone")
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .silent: "speaker.slash.fill"
+        case .system: "speaker.wave.2.fill"
+        case .microphone: "mic.fill"
+        }
+    }
+
+    func configure(_ configuration: SCStreamConfiguration) -> SCStreamOutputType? {
+        configuration.capturesAudio = self == .system
+        configuration.excludesCurrentProcessAudio = true
+        configuration.captureMicrophone = self == .microphone
+        switch self {
+        case .silent: return nil
+        case .system:
+            configuration.sampleRate = 48000
+            configuration.channelCount = 2
+            return .audio
+        case .microphone: return .microphone
+        }
+    }
+}

@@ -5,6 +5,8 @@ struct UsageSetup: View {
     let provider: UsageProvider
     let close: () -> Void
 
+    @State private var automatic: Bool
+    @State private var claudeOnline: Bool
     @State private var plan: String
     @State private var codex: UsageConnections.Codex
     @State private var short: ManualWindow
@@ -16,6 +18,8 @@ struct UsageSetup: View {
         self.close = close
         let current = store.connections
         let google = current.gemini ?? GeminiUsage()
+        _automatic = State(initialValue: current.gemini == nil || google.automatic == true)
+        _claudeOnline = State(initialValue: current.claudeOnline == true)
         _plan = State(initialValue: provider == .gemini ? google.plan : current.claude ?? "")
         _codex = State(initialValue: current.codex ?? .sessions)
         _short = State(initialValue: ManualWindow(hours: 5, previous: google.fiveHour))
@@ -42,11 +46,26 @@ struct UsageSetup: View {
     }
 
     @ViewBuilder private var claude: some View {
-        Text(L("Claude Code on this Mac")).fontWeight(.semibold)
-        Text(L("Ridgebar reads the latest limits saved in ~/.claude.json. No Keychain access or network connection is needed."))
+        Picker(L("Usage source"), selection: $claudeOnline) {
+            Text(L("Local cache")).tag(false)
+            Text(L("Online")).tag(true)
+        }.pickerStyle(.segmented).labelsHidden()
+        if claudeOnline {
+            Text(
+                L(
+                    "Check usage and reset credits with Anthropic. Ridgebar reads the Claude Code login from Keychain and sends its access token only to api.anthropic.com."
+                )
+            ).foregroundStyle(soft)
+        } else {
+            Text(
+                L(
+                    "Ridgebar reads the latest limits saved in ~/.claude.json. No Keychain access or network connection is needed."
+                )
+            )
             .foregroundStyle(soft)
-        Text(L("Open Claude Code and run /usage to update the snapshot. Then refresh Ridgebar."))
-            .foregroundStyle(soft)
+            Text(L("Open Claude Code and run /usage to update the snapshot. Then refresh Ridgebar."))
+                .foregroundStyle(soft)
+        }
         Picker(L("Plan label"), selection: $plan) {
             ForEach(UsageConnections.claudePlans, id: \.self) { value in
                 Text(value.isEmpty ? L("None") : value).tag(value)
@@ -62,30 +81,58 @@ struct UsageSetup: View {
         }
         .pickerStyle(.segmented).labelsHidden()
         if codex == .sessions {
-            Text(L("Ridgebar looks for usage events at the ends of recent Codex session files in ~/.codex/sessions. Session files can contain conversations. Nothing is uploaded."))
-                .foregroundStyle(soft)
+            Text(
+                L(
+                    "Ridgebar looks for usage events at the ends of recent Codex session files in ~/.codex/sessions. Session files can contain conversations. Nothing is uploaded."
+                )
+            )
+            .foregroundStyle(soft)
             Text(L("The limits update after a turn in Codex. No login file is needed.")).foregroundStyle(soft)
         } else {
             Label(L("Allow online usage checks"), systemImage: "network").fontWeight(.semibold)
                 .foregroundStyle(ink(0xFFCA91))
-            Text(L("Ridgebar reads the Codex access token and account ID from ~/.codex/auth.json and sends them only to chatgpt.com to check your limits."))
-                .foregroundStyle(soft)
-            Text(L("Checks run every five minutes, when you reopen the panel after a minute, and on refresh. Ridgebar doesn’t save or renew the token."))
-                .foregroundStyle(soft)
+            Text(
+                L(
+                    "Ridgebar reads the Codex access token and account ID from ~/.codex/auth.json and sends them only to chatgpt.com to check your limits."
+                )
+            )
+            .foregroundStyle(soft)
+            Text(
+                L(
+                    "Checks run every five minutes, when you reopen the panel after a minute, and on refresh. Ridgebar doesn’t save or renew the token."
+                )
+            )
+            .foregroundStyle(soft)
         }
     }
 
     @ViewBuilder private var gemini: some View {
+        Picker(L("Usage source"), selection: $automatic) {
+            Text("Antigravity").tag(true)
+            Text(L("Manual")).tag(false)
+        }.pickerStyle(.segmented).labelsHidden()
         Picker(L("Google AI plan"), selection: $plan) {
             ForEach(GeminiUsage.plans, id: \.self) { Text($0).tag($0) }
         }
-        Text(L("Optional • In Gemini, open Settings → Usage Limits. Enter the percentage used and the next reset in local time. No Google account access is needed."))
+        if automatic {
+            Text(
+                L(
+                    "Runs agy usage --json with your Antigravity login. Shows Gemini model quotas in Antigravity. Gemini Apps limits can differ. The plan label is yours to choose."
+                )
+            ).foregroundStyle(soft)
+        } else {
+            Text(
+                L(
+                    "Optional • In Gemini, open Settings → Usage Limits. Enter the percentage used and the next reset in local time. No Google account access is needed."
+                )
+            )
             .foregroundStyle(soft)
-        manualWindow(L("5 hours"), entry: $short)
-        manualWindow(L("7 days"), entry: $week)
-        if !valid {
-            Text(L("Enter 0–100% and a future reset within the selected period."))
-                .font(.system(size: 12)).foregroundStyle(ink(0xFFCA91))
+            manualWindow(L("5 hours"), entry: $short)
+            manualWindow(L("7 days"), entry: $week)
+            if !valid {
+                Text(L("Enter 0–100% and a future reset within the selected period."))
+                    .font(.system(size: 12)).foregroundStyle(ink(0xFFCA91))
+            }
         }
     }
 
@@ -98,8 +145,10 @@ struct UsageSetup: View {
                         .accessibilityLabel(L("Used"))
                     Text("%").foregroundStyle(soft)
                     Spacer(minLength: 4)
-                    DatePicker(L("Resets at"), selection: entry.reset, displayedComponents: [.date, .hourAndMinute])
-                        .datePickerStyle(.field).controlSize(.small)
+                    DatePicker(
+                        L("Resets at"), selection: entry.reset, displayedComponents: [.date, .hourAndMinute]
+                    )
+                    .datePickerStyle(.field).controlSize(.small)
                 }
             }
         }
@@ -119,7 +168,7 @@ struct UsageSetup: View {
         .foregroundStyle(ink(0xFFCA91))
     }
 
-    private var valid: Bool { provider != .gemini || (short.isValid && week.isValid) }
+    private var valid: Bool { provider != .gemini || automatic || (short.isValid && week.isValid) }
 
     private var actions: some View {
         HStack {
@@ -147,10 +196,13 @@ struct UsageSetup: View {
     private func save() {
         guard valid else { return }
         switch provider {
-        case .claude: store.connectClaude(plan: plan)
+        case .claude: store.connectClaude(plan: plan, online: claudeOnline)
         case .codex: store.connectCodex(codex)
         case .gemini:
-            store.connectGemini(GeminiUsage(plan: plan, fiveHour: short.value, sevenDay: week.value))
+            store.connectGemini(
+                GeminiUsage(
+                    plan: plan, automatic: automatic, fiveHour: automatic ? nil : short.value,
+                    sevenDay: automatic ? nil : week.value))
         }
         close()
     }
@@ -175,7 +227,8 @@ private struct ManualWindow {
     var value: GeminiUsage.Window? {
         let remaining = reset.timeIntervalSinceNow
         guard enabled, let used = Int(percent), (0...100).contains(used),
-              remaining > 0, remaining <= duration else { return nil }
+            remaining > 0, remaining <= duration
+        else { return nil }
         return GeminiUsage.Window(used: used, reset: reset)
     }
 }

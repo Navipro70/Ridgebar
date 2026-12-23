@@ -6,10 +6,13 @@ import SwiftUI
 final class MovieSink {
     private let writer: AVAssetWriter
     private let input: AVAssetWriterInput
+    private var audio: AVAssetWriterInput?
+    private var firstTime = CMTime.invalid
+    private var lastAudio = CMTime.invalid
     private var started = false
     private var lastTime = CMTime.invalid
 
-    init(url: URL, width: Int, height: Int, fps: Int32) throws {
+    init(url: URL, width: Int, height: Int, fps: Int32, source: RecordingAudio = .silent) throws {
         writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
         writer.shouldOptimizeForNetworkUse = true  // moov atom first: previews and uploads start right away
         // ≈0.07 bit per pixel per frame: 1920×1200 at 30 fps ≈ 5 Mbit/s ≈ 37 MB a minute; text stays crisp
@@ -38,6 +41,20 @@ final class MovieSink {
                 domain: "Ridgebar", code: 3, userInfo: [NSLocalizedDescriptionKey: L("Could not start recording")])
         }
         writer.add(input)
+        if source != .silent {
+            let sound = AVAssetWriterInput(
+                mediaType: .audio,
+                outputSettings: [
+                    AVFormatIDKey: kAudioFormatMPEG4AAC,
+                    AVSampleRateKey: 48000,
+                    AVNumberOfChannelsKey: source == .system ? 2 : 1,
+                    AVEncoderBitRateKey: source == .system ? 160000 : 96000,
+                ])
+            sound.expectsMediaDataInRealTime = true
+            guard writer.canAdd(sound) else { throw CocoaError(.fileWriteUnknown) }
+            writer.add(sound)
+            audio = sound
+        }
         guard writer.startWriting() else { throw writer.error ?? NSError(domain: "Ridgebar", code: 4) }
     }
 
@@ -45,11 +62,20 @@ final class MovieSink {
         guard writer.status == .writing else { return }
         let t = sb.presentationTimeStamp
         if !started {
+            firstTime = t
             writer.startSession(atSourceTime: t)
             started = true
         }
         guard input.isReadyForMoreMediaData, !(lastTime.isValid && t <= lastTime) else { return }
         if input.append(sb) { lastTime = t }
+    }
+
+    func appendAudio(_ sample: CMSampleBuffer) {
+        let t = sample.presentationTimeStamp
+        guard started, t.isNumeric, t >= firstTime, !lastAudio.isValid || t > lastAudio,
+            writer.status == .writing, let audio, audio.isReadyForMoreMediaData
+        else { return }
+        if audio.append(sample) { lastAudio = t }
     }
 
     func finish(at end: CMTime, done: @escaping @Sendable (Bool) -> Void) {
@@ -59,6 +85,7 @@ final class MovieSink {
             return
         }
         input.markAsFinished()
+        audio?.markAsFinished()
         if end > lastTime { writer.endSession(atSourceTime: end) }
         nonisolated(unsafe) let completedWriter = writer
         writer.finishWriting { done(completedWriter.status == .completed) }

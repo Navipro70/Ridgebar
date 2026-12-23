@@ -29,18 +29,22 @@ struct UsageLimit: Equatable, Sendable {
 struct UsageReading: Equatable, Sendable {
     var limits: [UsageLimit]
     var fetched: Date
+    var credits: [ResetCredit] = []
 }
 
 enum UsageError: Error, Equatable {
-    case claudeCache, codexSessions, signIn, unavailable, rateLimited, expired
+    case agyMissing, agyFailed, claudeAccess, claudeCache, codexSessions, signIn, unavailable, rateLimited, expired
 
     var message: String {
         switch self {
+        case .agyMissing: L("Install the Antigravity CLI or select Manual.")
+        case .agyFailed: L("Run agy usage --json to check your sign-in, then refresh.")
+        case .claudeAccess: L("Check Claude Code sign-in and Keychain access.")
         case .claudeCache: L("Run /usage in Claude Code, then refresh.")
         case .codexSessions: L("Complete a turn in Codex, then refresh.")
         case .signIn: L("Sign in to Codex again or use local sessions.")
-        case .unavailable: L("Codex usage is unavailable. Try again later.")
-        case .rateLimited: L("Codex is busy. Wait a few minutes before refreshing.")
+        case .unavailable: L("Usage is unavailable. Try again later.")
+        case .rateLimited: L("Wait a few minutes before refreshing.")
         case .expired: L("These limits have reset. Refresh the source.")
         }
     }
@@ -52,6 +56,7 @@ struct UsageConnections: Codable, Equatable, Sendable {
 
     static let claudePlans = ["", "Pro", "Max", "Ultra", "Team", "Enterprise"]
     var claude: String?
+    var claudeOnline: Bool?
     var codex: Codex?
     var gemini: GeminiUsage?
 
@@ -73,6 +78,7 @@ struct GeminiUsage: Codable, Equatable, Sendable {
     }
 
     var plan = "Google AI"
+    var automatic: Bool?
     var fiveHour: Window?
     var sevenDay: Window?
 

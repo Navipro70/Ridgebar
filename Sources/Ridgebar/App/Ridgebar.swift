@@ -175,7 +175,16 @@ final class DashboardPanel: NSPanel {
         } else {
             panel.center()
         }
+        let fadeIn = !panel.isVisible && !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        panel.alphaValue = fadeIn ? 0.25 : 1
         panel.makeKeyAndOrderFront(nil)
+        if fadeIn {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                panel.animator().alphaValue = 1
+            }
+        }
     }
 
     func windowDidMove(_ notification: Notification) {

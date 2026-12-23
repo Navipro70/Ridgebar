@@ -40,6 +40,24 @@ struct CaptureBar: View {
                         : m == .area ? L("Choose another area") : L("Choose a window"))
             }
             Spacer(minLength: 6)
+            Menu {
+                Picker(L("Audio"), selection: $recorder.audio) {
+                    ForEach(RecordingAudio.allCases, id: \.self) { source in
+                        Label(source.title, systemImage: source.symbol).tag(source)
+                    }
+                }.pickerStyle(.inline)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: recorder.audio.symbol)
+                    Text(recorder.audio.title)
+                    Image(systemName: "chevron.down").font(.caption2)
+                }.font(.system(size: 12, weight: .medium)).lineLimit(1)
+                    .padding(.horizontal, 10).frame(height: 30)
+                    .background(.white.opacity(0.09), in: Capsule())
+                    .foregroundStyle(recorder.audio == .silent ? Color.white : ink(0xFFCA91))
+            }.menuIndicator(.hidden).menuStyle(.button).buttonStyle(.plain)
+                .fixedSize().help(L("Audio"))
+            Spacer(minLength: 6)
             Button {
                 recorder.start()
             } label: {
@@ -67,12 +85,12 @@ struct CaptureBar: View {
             .help(L("Cancel (Esc)"))
         }
         .padding(.leading, 6).padding(.trailing, 4)
-        .frame(width: 440, height: 48)
+        .frame(width: 606, height: 48)
     }
 
     var recording: some View {
         HStack(spacing: 10) {
-            Circle().fill(Color.accentColor).frame(width: 10, height: 10)
+            Image(systemName: recorder.audio.symbol).foregroundStyle(ink(0xFFCA91)).help(recorder.audio.title)
             TimelineView(.periodic(from: .now, by: 1)) { _ in Text(recorder.elapsedText) }.font(
                 .system(size: 14, weight: .semibold)
             ).monospacedDigit().foregroundStyle(.white)
