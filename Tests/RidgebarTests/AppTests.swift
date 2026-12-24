@@ -12,13 +12,17 @@ struct AppTests {
         let size = NSSize(width: 416, height: 538)
         let panel = DashboardPanel(contentRect: NSRect(origin: .zero, size: size),
                                    styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
-        for _ in 0..<3 {
+        for initialSize in [size, .zero, NSSize(width: 416, height: 1), .zero] {
+            panel.setContentSize(initialSize)
             panel.attachDashboard(model)
             let host = try #require(panel.contentView as? NSHostingView<DashboardView>)
             #expect(host.rootView.model === model)
             #expect(host.bounds.size == size)
             #expect(host.sizingOptions.isEmpty)
+            panel.setContentSize(.zero)
             panel.attachDashboard(model)
+            #expect(panel.frame.size == size)
+            #expect(host.bounds.size == size)
             #expect(panel.contentView === host)
             panel.dismissDashboard()
             #expect(!(panel.contentView is NSHostingView<DashboardView>))

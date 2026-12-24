@@ -83,7 +83,7 @@ struct DashboardView: View {
                 reduceMotion
                     ? .identity : .opacity.combined(with: .offset(x: model.destination == .home ? -14 : 22)))
         }.animation(reduceMotion ? nil : .smooth(duration: 0.23), value: model.destination).frame(
-            width: 416, height: 538
+            width: DashboardPanel.dashboardSize.width, height: DashboardPanel.dashboardSize.height
         ).background(base).foregroundStyle(text).clipShape(shape).overlay(
             shape.strokeBorder(.white.opacity(0.22), lineWidth: 0.7)
         ).environment(\.colorScheme, .dark)

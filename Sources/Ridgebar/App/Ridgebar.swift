@@ -20,9 +20,17 @@ enum Ridgebar {
 
 final class DashboardPanel: NSPanel {
     override var canBecomeKey: Bool { true }
+    static let dashboardSize = NSSize(width: 416, height: 538)
     var escape: (() -> Void)?
 
+    // A detached panel can return with an empty frame. SwiftUI sizing is disabled,
+    // so restore the borderless window before positioning or reusing its host.
+    func restoreDashboardSize() {
+        if frame.size != Self.dashboardSize { setContentSize(Self.dashboardSize) }
+    }
+
     func attachDashboard(_ model: Dashboard) {
+        restoreDashboardSize()
         guard !(contentView is NSHostingView<DashboardView>) else { return }
         let host = NSHostingView(rootView: DashboardView(model: model))
         // The panel has a fixed size. Don't remeasure its size constraints on every metric change.
@@ -51,7 +59,7 @@ final class DashboardPanel: NSPanel {
 @MainActor final class AppController: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let model: Dashboard
     private let panel = DashboardPanel(
-        contentRect: NSRect(x: 0, y: 0, width: 416, height: 538),
+        contentRect: NSRect(origin: .zero, size: DashboardPanel.dashboardSize),
         styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
     private var updates: Task<Void, Never>?
@@ -161,7 +169,7 @@ final class DashboardPanel: NSPanel {
             present(.settings)
             return
         }
-        if panel.isVisible && !model.desktop { hide() } else { present(.home) }
+        if panel.isVisible && !panel.frame.isEmpty && !model.desktop { hide() } else { present(.home) }
     }
 
     private func updateLevel() {
@@ -193,7 +201,9 @@ final class DashboardPanel: NSPanel {
                 max(bounds.minX + 6, button.frame.midX - panel.frame.width / 2),
                 bounds.maxX - panel.frame.width - 6)
             let y = max(bounds.minY, bounds.maxY - panel.frame.height - 5)
-            if !model.desktop || !panel.setFrameUsingName("RidgebarDesktop") {
+            if model.desktop && panel.setFrameUsingName("RidgebarDesktop") {
+                panel.restoreDashboardSize()
+            } else {
                 panel.setFrameOrigin(NSPoint(x: x, y: y))
             }
         } else {
