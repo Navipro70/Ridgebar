@@ -53,3 +53,24 @@ extension UpdateTests {
         #expect(throws: (any Error).self) { try UpdateSigning.read(missing) }
     }
 }
+
+struct DevelopmentSignerTests {
+    private let original = DevelopmentSigner(name: "Developer", team: "A", fingerprint: "old")
+    private let renewed = DevelopmentSigner(name: "Developer", team: "A", fingerprint: "new")
+    private let otherTeam = DevelopmentSigner(name: "Developer", team: "B", fingerprint: "unrelated")
+    private let otherDeveloper = DevelopmentSigner(name: "Someone", team: "A", fingerprint: "other")
+
+    @Test func prefersInstalledKeyAndAcceptsOnlyAnUnambiguousRenewal() throws {
+        #expect(try original.select(from: [renewed, original, otherTeam]) == "old")
+        #expect(try original.select(from: [otherDeveloper, renewed, otherTeam]) == "new")
+        #expect(try original.select(from: [renewed, renewed]) == "new")
+        let second = DevelopmentSigner(name: "Developer", team: "A", fingerprint: "second")
+        #expect(throws: (any Error).self) { try original.select(from: [renewed, second]) }
+    }
+
+    @Test func cannotSwitchDevelopersOrTeamsWhenTheOriginalExpires() {
+        for available in [[], [otherDeveloper], [otherTeam], [otherDeveloper, otherTeam]] {
+            #expect(throws: (any Error).self) { try original.select(from: available) }
+        }
+    }
+}

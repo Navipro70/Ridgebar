@@ -1,4 +1,3 @@
-import CryptoKit
 import Foundation
 import Security
 
@@ -6,7 +5,7 @@ import Security
 /// Only local Apple Development builds offer to sign an authenticated update.
 enum UpdateSigning: Equatable, Sendable {
     case adHoc
-    case development(String)
+    case development(DevelopmentSigner)
     case distribution
 
     static func code(at url: URL) throws -> SecStaticCode {
@@ -31,13 +30,8 @@ enum UpdateSigning: Equatable, Sendable {
         guard let leaf = (values[kSecCodeInfoCertificates as String] as? [SecCertificate])?.first else {
             throw CocoaError(.fileReadCorruptFile)
         }
-        var name: CFString?
-        guard SecCertificateCopyCommonName(leaf, &name) == errSecSuccess,
-            let name, (name as String).hasPrefix("Apple Development: ")
-        else { return .distribution }
-        // codesign selects a keychain identity by the SHA-1 fingerprint of its public certificate.
-        let digest = Insecure.SHA1.hash(data: SecCertificateCopyData(leaf) as Data)
-        return .development(digest.map { String(format: "%02x", $0) }.joined())
+        guard let signer = DevelopmentSigner.read(leaf) else { return .distribution }
+        return .development(signer)
     }
 
     @concurrent static func installed() async throws -> Self { try read(Bundle.main.bundleURL) }

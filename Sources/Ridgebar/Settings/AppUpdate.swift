@@ -72,8 +72,8 @@ enum ReleaseArchive {
         else { throw CocoaError(.fileReadCorruptFile) }
         try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
         do {
-            if case .development(let fingerprint) = signing, try UpdateSigning.read(app) == .adHoc {
-                let args = ["--force", "--sign", fingerprint]
+            if case .development(let signer) = signing, try UpdateSigning.read(app) == .adHoc {
+                let args = ["--force", "--sign", try signer.resolve()]
                 try run("/usr/bin/codesign", args + ["--preserve-metadata=entitlements", widget.path])
                 try run("/usr/bin/codesign", args + [app.path])
                 try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])

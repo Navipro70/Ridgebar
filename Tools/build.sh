@@ -10,8 +10,12 @@ trap 'rm -rf "$work"' EXIT
 if [[ ${1:-} == --install && -e "$dest" ]]; then
     codesign -d --extract-certificates="$work/cert" "$dest"
     if [[ -f "$work/cert0" ]]; then
-        # Reuse the exact local signer. Never silently fall back to ad hoc.
-        identity=${SIGN_IDENTITY:-$(shasum "$work/cert0" | awk '{print $1}')}
+        # Resolve renewals under the same policy as in-app updates.
+        if [[ -z ${SIGN_IDENTITY:-} ]]; then
+            swiftc -swift-version 6 Sources/Ridgebar/Settings/DevelopmentSigner.swift \
+                Tools/install-identity.swift -o "$work/install-identity"
+            identity=$("$work/install-identity" "$work/cert0")
+        fi
         requirement=$(codesign -d -r- "$dest" 2>&1 | sed -n 's/^designated => //p')
         [[ -n "$requirement" ]] || exit 1
     fi

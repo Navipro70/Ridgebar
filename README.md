@@ -32,7 +32,7 @@ cd Ridgebar
 open "$HOME/Applications/Ridgebar.app"
 ```
 
-Omit `--install` to keep the verified app and widget in `build/`. New installs default to ad hoc signing. For recording access that survives rebuilds, run `security find-identity -v -p codesigning`, then use `SIGN_IDENTITY="<Apple Development fingerprint>" ./Tools/build.sh --install` once. Later installs reuse the installed certificate. The in-app updater asks before signing a verified ad hoc release locally with that certificate. A missing key or incompatible signature stops the update. Manually replacing the app with the GitHub download loses this protection.
+Omit `--install` to keep the verified app and widget in `build/`. New installs default to ad hoc signing. For recording access that survives rebuilds, run `security find-identity -v -p codesigning`, then use `SIGN_IDENTITY="<Apple Development fingerprint>" ./Tools/build.sh --install` once. Later installs reuse the installed certificate. The in-app updater asks before signing a verified ad hoc release locally with that certificate. If the original certificate expires, both paths accept one valid renewal for the same developer and team. A missing key, ambiguous match or incompatible signature stops the update. Manually replacing the app with the GitHub download loses this protection.
 
 After switching signatures, allow Ridgebar once in **System Settings → Privacy & Security → Screen & System Audio Recording** and reopen the app. If an old entry is still enabled, remove it and add the installed copy again.
 

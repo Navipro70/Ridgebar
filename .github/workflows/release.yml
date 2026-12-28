@@ -7,6 +7,10 @@ on:
 permissions:
   contents: read
 
+env:
+  # Build 9 shipped locally before the next GitHub release.
+  BUILD_OFFSET: 5
+
 jobs:
   build:
     runs-on: macos-26
@@ -20,7 +24,7 @@ jobs:
           swift --version
           test "$(uname -m)" = arm64
           swift test -Xswiftc -warnings-as-errors
-          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + 4)) ./Tools/build.sh
+          BUILD_NUMBER=$((GITHUB_RUN_NUMBER + BUILD_OFFSET)) ./Tools/build.sh
           ditto -c -k --keepParent build/Ridgebar.app Ridgebar.zip
       - uses: actions/upload-artifact@v4
         with:
@@ -49,7 +53,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          number=$((GITHUB_RUN_NUMBER + 4))
+          number=$((GITHUB_RUN_NUMBER + BUILD_OFFSET))
           version=$(plutil -extract CFBundleShortVersionString raw Resources/Info.plist)
           printf '%s\n' "$number" > build.txt
           latest=false
