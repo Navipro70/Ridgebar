@@ -41,7 +41,9 @@ enum ReleaseArchive {
         guard process.terminationStatus == 0 else { throw CocoaError(.fileReadCorruptFile) }
     }
 
-    @concurrent static func stage(build: Int, current: Int, in directory: URL) async throws -> URL {
+    @concurrent static func stage(
+        build: Int, current: Int, in directory: URL, signing: UpdateSigning
+    ) async throws -> URL {
         guard build > current else { throw CocoaError(.fileReadCorruptFile) }
         let path = "/download/build-\(build)/Ridgebar.zip"
         let signature = try await fetch(path + ".sig", limit: 64)
@@ -51,12 +53,37 @@ enum ReleaseArchive {
         try data.write(to: archive, options: .withoutOverwriting)
         try run("/usr/bin/ditto", ["-x", "-k", archive.path, directory.path])
         let app = directory.appending(path: "Ridgebar.app")
+        try prepare(app, build: build, installed: Bundle.main.bundleURL, signing: signing)
+        return app
+    }
+
+    /// Only run after authenticating the entire archive and confirming installation.
+    static func prepare(_ app: URL, build: Int, installed: URL, signing: UpdateSigning) throws {
+        let widget = app.appending(path: "Contents/PlugIns/RidgebarWidget.appex")
+        let root = app.deletingLastPathComponent().resolvingSymlinksInPath()
         guard let info = Bundle(url: app), info.bundleIdentifier == "com.navipro70.Ridgebar",
             info.infoDictionary?["CFBundleVersion"] as? String == String(build),
+            let ext = Bundle(url: widget), ext.bundleIdentifier == "com.navipro70.Ridgebar.widget",
+            ext.infoDictionary?["CFBundleVersion"] as? String == String(build),
+            app.resolvingSymlinksInPath().path == root.appending(path: "Ridgebar.app").path,
+            widget.resolvingSymlinksInPath().path == root.appending(
+                path: "Ridgebar.app/Contents/PlugIns/RidgebarWidget.appex").path,
             let executable = info.executableURL, FileManager.default.isExecutableFile(atPath: executable.path)
         else { throw CocoaError(.fileReadCorruptFile) }
         try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
-        return app
+        do {
+            if case .development(let fingerprint) = signing, try UpdateSigning.read(app) == .adHoc {
+                let args = ["--force", "--sign", fingerprint]
+                try run("/usr/bin/codesign", args + ["--preserve-metadata=entitlements", widget.path])
+                try run("/usr/bin/codesign", args + [app.path])
+                try run("/usr/bin/codesign", ["--verify", "--deep", "--strict", app.path])
+            }
+            try signing.verifyContinuity(from: installed, to: app)
+        } catch {
+            throw NSError(domain: "Ridgebar.Update", code: 1, userInfo: [
+                NSLocalizedDescriptionKey: L("The update could not keep your signing identity. Ridgebar is unchanged. Check your signing certificate.")
+            ])
+        }
     }
 
     static func swap(_ a: URL, _ b: URL) throws {
@@ -84,7 +111,12 @@ enum ReleaseArchive {
                         _ = alert(L("Ridgebar is up to date."))
                         return
                     }
-                    guard alert(L("Install build %d and restart Ridgebar?", latest), confirm: true) else { return }
+                    let signing = try await UpdateSigning.installed()
+                    var message = L("Install build %d and restart Ridgebar?", latest)
+                    if case .development = signing {
+                        message += "\n\n" + L("Ridgebar will use your Apple Development certificate to sign the verified ad hoc update locally and keep recording access.")
+                    }
+                    guard recorder.phase == .idle, alert(message, confirm: true) else { return }
                     let destination = Bundle.main.bundleURL
                     let folder = destination.deletingLastPathComponent().appending(
                         path: ".ridgebar-\(UUID().uuidString)")
@@ -92,7 +124,7 @@ enum ReleaseArchive {
                         at: folder, withIntermediateDirectories: false, attributes: [.posixPermissions: 0o700])
                     var cleanup = true
                     defer { if cleanup { try? FileManager.default.removeItem(at: folder) } }
-                    let app = try await ReleaseArchive.stage(build: latest, current: current, in: folder)
+                    let app = try await ReleaseArchive.stage(build: latest, current: current, in: folder, signing: signing)
                     guard recorder.phase == .idle else { return }
                     installing = true
                     defer { installing = false }

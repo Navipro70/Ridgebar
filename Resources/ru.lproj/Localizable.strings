@@ -254,3 +254,7 @@
 "Shade shortcuts" = "Клавиши затемнения";
 "Shortcut already in use." = "Сочетание клавиш уже занято.";
 "⌃⌥⌘S toggles shade. ⌃⌥⌘↑ / ↓ adjusts brightness." = "⌃⌥⌘S вкл./выкл. затемнение. ⌃⌥⌘↑ / ↓ меняют яркость.";
+"Allow screen recording" = "Разрешите запись экрана";
+"Enable Ridgebar in Privacy & Security → Screen & System Audio Recording, then reopen Ridgebar. If it’s already enabled, remove it and add it again." = "Включите Ridgebar в разделе «Конфиденциальность и безопасность» → «Запись экрана и звука системы» и перезапустите приложение. Если доступ уже включён, удалите Ridgebar из списка и добавьте заново.";
+"Ridgebar will use your Apple Development certificate to sign the verified ad hoc update locally and keep recording access." = "Чтобы сохранить доступ к записи, Ridgebar после проверки архива подпишет сборку с временной подписью вашим сертификатом Apple Development на этом Mac.";
+"The update could not keep your signing identity. Ridgebar is unchanged. Check your signing certificate." = "Не удалось сохранить подпись приложения. Осталась прежняя версия Ridgebar. Проверьте сертификат подписи.";

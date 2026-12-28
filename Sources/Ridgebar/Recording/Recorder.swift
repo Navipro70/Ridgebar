@@ -346,12 +346,30 @@ private final class FrameWriter: NSObject, SCStreamOutput, AVCaptureAudioDataOut
         phase = .idle
     }
 
-    private func fail(_ error: Error) {
-        reset()
+    static func failureAlert(_ error: Error) -> (alert: NSAlert, opensSettings: Bool) {
+        if let failure = error as? SCStreamError, failure.code == .userDeclined {
+            let alert = NSAlert()
+            alert.messageText = L("Allow screen recording")
+            alert.informativeText = L("Enable Ridgebar in Privacy & Security → Screen & System Audio Recording, then reopen Ridgebar. If it’s already enabled, remove it and add it again.")
+            alert.addButton(withTitle: L("System Settings"))
+            alert.addButton(withTitle: L("Cancel"))
+            return (alert, true)
+        }
         let alert = NSAlert(error: error)
         alert.messageText = L("Recording failed")
+        return (alert, false)
+    }
+
+    private func fail(_ error: Error) {
+        reset()
+        let (alert, opensSettings) = Self.failureAlert(error)
         NSApp.activate()
-        alert.runModal()
+        if alert.runModal() == .alertFirstButtonReturn,
+            opensSettings,
+            let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture")
+        {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     // MARK: overlays (never captured: sharingType = .none, and our windows are excluded)

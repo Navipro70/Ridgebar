@@ -3,13 +3,23 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 mode=${CONFIGURATION:-release}
 identity=${SIGN_IDENTITY:--}
+dest="$HOME/Applications/Ridgebar.app"
+mkdir -p build
+work=$(mktemp -d "$PWD/build/temp.XXXXXX")
+trap 'rm -rf "$work"' EXIT
+if [[ ${1:-} == --install && -e "$dest" ]]; then
+    codesign -d --extract-certificates="$work/cert" "$dest"
+    if [[ -f "$work/cert0" ]]; then
+        # Reuse the exact local signer. Never silently fall back to ad hoc.
+        identity=${SIGN_IDENTITY:-$(shasum "$work/cert0" | awk '{print $1}')}
+        requirement=$(codesign -d -r- "$dest" 2>&1 | sed -n 's/^designated => //p')
+        [[ -n "$requirement" ]] || exit 1
+    fi
+fi
 swift build -c "$mode" --product Ridgebar
 bin=$(swift build -c "$mode" --show-bin-path)
 app="$PWD/build/Ridgebar.app"
 ext="$app/Contents/PlugIns/RidgebarWidget.appex"
-mkdir -p build
-work=$(mktemp -d "$PWD/build/temp.XXXXXX")
-trap 'rm -rf "$work"' EXIT
 icons="$work/Ridgebar.iconset"
 mkdir -p "$icons"
 for size in 16 32 128 256 512; do
@@ -44,7 +54,14 @@ codesign --force --sign "$identity" "$app"
 codesign --verify --deep --strict "$app"
 echo "Built $app"
 if [[ ${1:-} == --install ]]; then
-    dest="$HOME/Applications/Ridgebar.app"
+    if [[ -f "$work/cert0" ]]; then
+        codesign --verify -R="$requirement" "$app" || {
+            echo "Signing identity changed. Keeping the installed Ridgebar." >&2
+            exit 1
+        }
+    elif [[ $identity == - ]]; then
+        echo "Ad hoc builds may lose recording access on update. For a stable install set SIGN_IDENTITY." >&2
+    fi
     mkdir -p "$HOME/Applications"
     if [[ -e "$dest" ]]; then
         if pgrep -x Ridgebar >/dev/null; then echo "Quit Ridgebar and try again." >&2; exit 1; fi

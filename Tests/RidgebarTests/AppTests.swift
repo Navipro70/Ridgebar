@@ -274,3 +274,16 @@ extension AppTests {
         #expect(!saved)
     }
 }
+
+extension AppTests {
+    @Test @MainActor func onlyScreenCaptureDenialOffersRecordingSettings() {
+        _ = NSApplication.shared
+        let code = SCStreamError.Code.userDeclined.rawValue
+        let denial = NSError(domain: SCStreamError.errorDomain, code: code)
+        let (alert, opensSettings) = Recorder.failureAlert(denial)
+        #expect(opensSettings)
+        #expect(alert.buttons.map(\.title) == [L("System Settings"), L("Cancel")])
+        #expect(!Recorder.failureAlert(NSError(domain: "Other", code: code)).opensSettings)
+        #expect(!Recorder.failureAlert(SCStreamError(.failedToStart)).opensSettings)
+    }
+}

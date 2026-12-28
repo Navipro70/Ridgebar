@@ -33,3 +33,23 @@ struct UpdateTests {
         }
     }
 }
+
+extension UpdateTests {
+    @Test func signedInstallRequiresTheSameDesignatedRequirement() throws {
+        // Both fixtures have valid Apple signatures, but different identifiers.
+        let original = URL(filePath: "/usr/bin/true")
+        let unrelated = URL(filePath: "/usr/bin/false")
+        let signing = try UpdateSigning.read(original)
+        #expect(signing == .distribution)
+        try signing.verifyContinuity(from: original, to: original)
+        #expect(throws: (any Error).self) {
+            try signing.verifyContinuity(from: original, to: unrelated)
+        }
+        try UpdateSigning.adHoc.verifyContinuity(from: original, to: unrelated)
+    }
+
+    @Test func cannotInferAdHocFromMissingSigningInformation() throws {
+        let missing = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+        #expect(throws: (any Error).self) { try UpdateSigning.read(missing) }
+    }
+}

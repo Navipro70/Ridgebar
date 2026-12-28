@@ -32,7 +32,9 @@ cd Ridgebar
 open "$HOME/Applications/Ridgebar.app"
 ```
 
-The script builds and verifies the app and its WidgetKit extension. Omit `--install` to keep the bundle under `build/`. Local builds use an ad hoc signature by default. You can set `SIGN_IDENTITY` to a local signing identity. Rebuilding with a different signature may require granting permissions again.
+Omit `--install` to keep the verified app and widget in `build/`. New installs default to ad hoc signing. For recording access that survives rebuilds, run `security find-identity -v -p codesigning`, then use `SIGN_IDENTITY="<Apple Development fingerprint>" ./Tools/build.sh --install` once. Later installs reuse the installed certificate. The in-app updater asks before signing a verified ad hoc release locally with that certificate. A missing key or incompatible signature stops the update. Manually replacing the app with the GitHub download loses this protection.
+
+After switching signatures, allow Ridgebar once in **System Settings → Privacy & Security → Screen & System Audio Recording** and reopen the app. If an old entry is still enabled, remove it and add the installed copy again.
 
 ## First use
 

@@ -254,3 +254,7 @@
 "Shade shortcuts" = "Shade shortcuts";
 "Shortcut already in use." = "Shortcut already in use.";
 "⌃⌥⌘S toggles shade. ⌃⌥⌘↑ / ↓ adjusts brightness." = "⌃⌥⌘S toggles shade. ⌃⌥⌘↑ / ↓ adjusts brightness.";
+"Allow screen recording" = "Allow screen recording";
+"Enable Ridgebar in Privacy & Security → Screen & System Audio Recording, then reopen Ridgebar. If it’s already enabled, remove it and add it again." = "Enable Ridgebar in Privacy & Security → Screen & System Audio Recording, then reopen Ridgebar. If it’s already enabled, remove it and add it again.";
+"Ridgebar will use your Apple Development certificate to sign the verified ad hoc update locally and keep recording access." = "Ridgebar will use your Apple Development certificate to sign the verified ad hoc update locally and keep recording access.";
+"The update could not keep your signing identity. Ridgebar is unchanged. Check your signing certificate." = "The update could not keep your signing identity. Ridgebar is unchanged. Check your signing certificate.";
